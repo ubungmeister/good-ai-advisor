@@ -66,8 +66,9 @@ separately; approval does not imply that a feature is fully implemented.
   `ubungmeister/travel-insurance-ai-advisor` frontend auth patterns, excluding
   the backend login route.
 - **Verification:** auth architecture tests pass; real Supabase sign-in with
-  the refactored UI remains pending user-entered credentials. The separate
-  password-retention review finding remains open.
+  the refactored UI remains pending user-entered credentials. The
+  password-retention finding is addressed by D-008 and covered by a mutation
+  cache test.
 
 ## D-006: Use an app shell with explicit routes and theme providers
 
@@ -101,3 +102,19 @@ separately; approval does not imply that a feature is fully implemented.
   the reference frontend's hierarchical `index.ts` exports.
 - **Verification:** 13 UI tests pass, lint and build pass, and the deep-import
   scan finds no remaining cross-group imports that bypass an available barrel.
+
+## D-008: Use React Hook Form and keep login credentials out of mutation cache
+
+- **Status / scope:** approved; frontend Supabase login form.
+- **Decision:** use React Hook Form for login registration, validation, submit,
+  and password reset. Keep `useLogin` on React Query, but expose a `void`
+  `authenticate` action that stores credentials only in transient hook memory;
+  mutation variables and data remain empty, and the hook returns no Supabase
+  session.
+- **Reason:** keep the form declarative while preventing credentials and
+  session tokens from persisting in React Query's mutation cache.
+- **Source:** user-approved design in
+  `docs/superpowers/specs/2026-12-01-login-form-react-hook-form-design.md`.
+- **Verification:** 14 UI tests, lint, build, and the production dependency
+  audit pass. A mutation-cache test confirms credentials and session data are
+  absent.

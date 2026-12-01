@@ -10,8 +10,19 @@ npm install
 npm run dev
 ```
 
-Set `VITE_API_URL` in `.env` to the running FastAPI API (by default,
-`http://localhost:8000`).
+Before starting the UI, set these values in `.env`:
+
+- `VITE_API_URL`: the running FastAPI API (by default, `http://localhost:8000`).
+- `VITE_SUPABASE_URL`: the Supabase project URL.
+- `VITE_SUPABASE_PUBLISHABLE_KEY`: the Supabase publishable key.
+
+The example file leaves Supabase values blank. The app can render without
+Supabase configuration, but sign-in is unavailable until both settings are
+provided. These Vite variables are public browser configuration; never put a
+Supabase service-role key in the UI environment.
+
+For a Vercel deployment, set the same variables in the project's environment
+settings and redeploy so they are included in the frontend build.
 
 Useful commands:
 

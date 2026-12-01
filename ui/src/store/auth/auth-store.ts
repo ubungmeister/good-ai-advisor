@@ -10,13 +10,15 @@ interface AuthState {
 }
 
 export const useAuthStore = create<AuthState>(() => ({
-  status: "checking",
+  status: supabase ? "checking" : "unauthenticated",
   user: null,
 }));
 
-supabase.auth.onAuthStateChange((_event, session) => {
-  useAuthStore.setState({
-    status: session ? "authenticated" : "unauthenticated",
-    user: session?.user ?? null,
+if (supabase) {
+  supabase.auth.onAuthStateChange((_event, session) => {
+    useAuthStore.setState({
+      status: session ? "authenticated" : "unauthenticated",
+      user: session?.user ?? null,
+    });
   });
-});
+}

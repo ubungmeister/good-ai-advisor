@@ -1,33 +1,41 @@
-import { useState } from "react";
-import type { FormEvent } from "react";
-import { useLogin } from "../../hooks";
+import { useForm } from "react-hook-form";
+import { useLogin, type LoginCredentials } from "../../hooks";
 
 export function LoginForm() {
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
   const login = useLogin();
+  const {
+    register,
+    handleSubmit,
+    resetField,
+    formState: { errors },
+  } = useForm<LoginCredentials>({
+    defaultValues: { email: "", password: "" },
+    mode: "onBlur",
+  });
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (login.isPending || !email.trim() || !password) {
-      return;
-    }
-
-    login.mutate({ email: email.trim(), password });
-  };
+  const submitCredentials = handleSubmit((credentials) => {
+    login.authenticate(credentials);
+    resetField("password");
+  });
 
   return (
-    <form onSubmit={handleSubmit}>
+    <form onSubmit={submitCredentials}>
       <label htmlFor="login-email">Email</label>
       <input
         id="login-email"
         type="email"
         autoComplete="username"
         required
-        value={email}
-        onChange={(event) => setEmail(event.target.value)}
+        aria-invalid={Boolean(errors.email)}
+        aria-describedby={errors.email ? "login-email-error" : undefined}
+        {...register("email", { required: "Email is required" })}
         disabled={login.isPending}
       />
+      {errors.email && (
+        <p id="login-email-error" role="alert">
+          {errors.email.message}
+        </p>
+      )}
 
       <label htmlFor="login-password">Password</label>
       <input
@@ -35,10 +43,18 @@ export function LoginForm() {
         type="password"
         autoComplete="current-password"
         required
-        value={password}
-        onChange={(event) => setPassword(event.target.value)}
+        aria-invalid={Boolean(errors.password)}
+        aria-describedby={
+          errors.password ? "login-password-error" : undefined
+        }
+        {...register("password", { required: "Password is required" })}
         disabled={login.isPending}
       />
+      {errors.password && (
+        <p id="login-password-error" role="alert">
+          {errors.password.message}
+        </p>
+      )}
 
       <button type="submit" disabled={login.isPending}>
         {login.isPending ? "Signing in..." : "Sign in"}

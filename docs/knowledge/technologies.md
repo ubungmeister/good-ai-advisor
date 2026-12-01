@@ -10,6 +10,7 @@ not an upgrade mandate.
 - Vite 8
 - `@supabase/supabase-js` 2.x
 - TanStack React Query 5 for auth mutations
+- React Hook Form 7 for login form state and validation
 - `react-router-dom` 7 for browser routes
 - MUI 9 and Emotion 11 for the app theme/provider
 - Zustand 5 for shared auth status/user state

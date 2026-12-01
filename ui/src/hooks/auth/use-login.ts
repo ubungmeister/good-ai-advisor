@@ -1,28 +1,54 @@
+import { useRef } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { supabase } from "../../lib/supabase";
 
-interface LoginCredentials {
+export interface LoginCredentials {
   email: string;
   password: string;
 }
 
 export function useLogin() {
-  return useMutation({
-    mutationFn: async ({ email, password }: LoginCredentials) => {
-      const { data, error } = await supabase.auth.signInWithPassword({
-        email,
-        password,
-      });
+  const credentialsRef = useRef<LoginCredentials | null>(null);
 
-      if (error) {
-        throw error;
+  const mutation = useMutation<void, Error, void>({
+    mutationFn: async () => {
+      const credentials = credentialsRef.current;
+
+      try {
+        if (!credentials) {
+          throw new Error("Login credentials were not provided.");
+        }
+
+        if (!supabase) {
+          throw new Error("Supabase authentication is not configured.");
+        }
+
+        const { data, error } =
+          await supabase.auth.signInWithPassword(credentials);
+        if (error) {
+          throw error;
+        }
+
+        if (!data.session) {
+          throw new Error("Supabase did not return a session.");
+        }
+      } finally {
+        credentialsRef.current = null;
       }
-
-      if (!data.session) {
-        throw new Error("Supabase did not return a session.");
-      }
-
-      return data;
     },
   });
+
+  const authenticate = (credentials: LoginCredentials): void => {
+    if (credentialsRef.current) {
+      return;
+    }
+
+    credentialsRef.current = {
+      ...credentials,
+      email: credentials.email.trim(),
+    };
+    mutation.mutate(undefined);
+  };
+
+  return { ...mutation, authenticate };
 }

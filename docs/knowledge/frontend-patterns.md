@@ -21,6 +21,10 @@ project's current size.
 - Use React Query mutations for asynchronous Supabase login/logout operations.
   Use queries for backend server state when those flows are added; do not
   mirror query results into Zustand.
+- Use React Hook Form for field registration, validation, and form submission.
+  Clear password fields after sign-in submission. Keep login credentials out of
+  React Query mutation variables and do not return sessions from the mutation;
+  auth state comes from the Supabase listener.
 - Use React Router for the current `/`, `/login`, and not-found routes. Do not
   add an auth guard until a separate reviewed step; client-side routing is not
   backend authorization.

@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import { LoginForm } from "../../forms";
 import { useLogout } from "../../hooks";
 import { useAuthStore } from "../../store";
+import { supabase } from "../../lib/supabase";
 
 export function LoginPage() {
   const status = useAuthStore((state) => state.status);
@@ -13,7 +14,12 @@ export function LoginPage() {
       <h2>Sign in</h2>
       <Link to="/">Back to chat</Link>
 
-      {status === "checking" ? (
+      {!supabase ? (
+        <p role="status">
+          Sign-in is unavailable. Configure VITE_SUPABASE_URL and
+          VITE_SUPABASE_PUBLISHABLE_KEY to enable it.
+        </p>
+      ) : status === "checking" ? (
         <p>Checking sign-in...</p>
       ) : status === "authenticated" ? (
         <>

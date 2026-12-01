@@ -70,13 +70,14 @@ function renderWithProviders(element: ReactElement) {
   const queryClient = new QueryClient({
     defaultOptions: { mutations: { retry: false } },
   });
-  return render(
+  const view = render(
     createElement(
       QueryClientProvider,
       { client: queryClient },
       createElement(MemoryRouter, null, element),
     ),
   );
+  return { ...view, queryClient };
 }
 
 describe("Supabase auth architecture", () => {
@@ -112,6 +113,19 @@ describe("Supabase auth architecture", () => {
     expect(useAuthStore.getState().status).toBe("unauthenticated");
   });
 
+  it("shows an email validation error before attempting sign-in", async () => {
+    renderWithProviders(createElement(LoginPage));
+    emitAuthEvent("INITIAL_SESSION", null);
+
+    const emailInput = await screen.findByLabelText("Email");
+    fireEvent.blur(emailInput);
+    expect(await screen.findByText("Email is required")).toBeTruthy();
+
+    fireEvent.blur(screen.getByLabelText("Password"));
+    expect(await screen.findByText("Password is required")).toBeTruthy();
+    expect(auth.signInWithPassword).not.toHaveBeenCalled();
+  });
+
   it("keeps the current user authenticated after TOKEN_REFRESHED", async () => {
     const session = makeSession("traveler@example.com");
     renderWithProviders(createElement(LoginPage));
@@ -132,10 +146,10 @@ describe("Supabase auth architecture", () => {
       return { data: { user: session.user, session }, error: null };
     });
 
-    renderWithProviders(createElement(LoginPage));
+    const { queryClient } = renderWithProviders(createElement(LoginPage));
     emitAuthEvent("INITIAL_SESSION", null);
     fireEvent.change(await screen.findByLabelText("Email"), {
-      target: { value: "traveler@example.com" },
+      target: { value: "  traveler@example.com  " },
     });
     fireEvent.change(screen.getByLabelText("Password"), {
       target: { value: "test-password" },
@@ -149,6 +163,10 @@ describe("Supabase auth architecture", () => {
       email: "traveler@example.com",
       password: "test-password",
     });
+
+    const loginMutation = queryClient.getMutationCache().getAll()[0];
+    expect(loginMutation?.state.variables).toBeUndefined();
+    expect(loginMutation?.state.data).toBeUndefined();
   });
 
   it("shows a safe error for invalid credentials", async () => {
@@ -170,6 +188,9 @@ describe("Supabase auth architecture", () => {
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).not.toContain("Invalid login credentials");
     expect(screen.getByRole("button", { name: "Sign in" })).toBeTruthy();
+    expect(
+      (screen.getByLabelText("Password") as HTMLInputElement).value,
+    ).toBe("");
   });
 
   it("shows a safe error for Supabase network failures", async () => {
