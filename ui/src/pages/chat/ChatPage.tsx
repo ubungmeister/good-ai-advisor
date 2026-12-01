@@ -1,18 +1,22 @@
 import { useState } from "react";
-import { sendMessage } from "./api/chat";
+import { Link } from "react-router-dom";
+import { sendMessage } from "../../api";
+import { useAuthStore } from "../../store";
 
 type ChatMessage = {
   role: "user" | "assistant";
   content: string;
 };
 
-function App() {
+export function ChatPage() {
   const [message, setMessage] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [conversationId, setConversationId] =
     useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const authStatus = useAuthStore((state) => state.status);
+  const user = useAuthStore((state) => state.user);
 
   const handleSend = async () => {
     const currentMessage = message.trim();
@@ -32,7 +36,7 @@ function App() {
     try {
       const response = await sendMessage(
         currentMessage,
-        conversationId
+        conversationId,
       );
 
       setConversationId(response.conversation_id);
@@ -57,12 +61,22 @@ function App() {
 
   return (
     <main>
-      <h1>Insurance AI</h1>
+      <header>
+        <h1>Insurance AI</h1>
+        <nav aria-label="Account">
+          {authStatus === "checking" ? (
+            <span>Checking sign-in...</span>
+          ) : (
+            <Link to="/login">
+              {authStatus === "authenticated"
+                ? (user?.email ?? "Account")
+                : "Sign in"}
+            </Link>
+          )}
+        </nav>
+      </header>
 
-      <button
-        onClick={startNewConversation}
-        disabled={loading}
-      >
+      <button onClick={startNewConversation} disabled={loading}>
         New conversation
       </button>
 
@@ -101,5 +115,3 @@ function App() {
     </main>
   );
 }
-
-export default App;
