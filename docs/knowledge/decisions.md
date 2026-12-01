@@ -30,16 +30,16 @@ separately; approval does not imply that a feature is fully implemented.
 
 ## D-003: Bearer API client is a separate checkpoint
 
-- **Status / scope:** approved direction; not yet implemented.
+- **Status / scope:** approved; frontend API client remains pending Stage 2.
 - **Decision:** when connecting chat, a shared API helper will read the current
-  Supabase session and attach its access token as a Bearer header. Backend JWT
-  verification and mapping to the application user must be implemented before
-  production chat can use it.
+  Supabase session and attach its access token as a Bearer header. The backend
+  now verifies ES256 tokens through Supabase JWKS and maps `sub` to an active
+  application user before production chat can use that client.
 - **Reason:** login UI alone does not authenticate requests to FastAPI.
 - **Source:** previous project's `frontend/src/lib/api-client.ts` and
   `backend/app/dependencies/authentication.py`.
-- **Verification:** pending; current chat code sends no token and production
-  backend chat returns 401.
+- **Verification:** Stage 1 backend tests pass; the frontend client and live
+  deployed `/api/users/me` check remain pending.
 
 ## D-004: One reviewable implementation checkpoint at a time
 
@@ -118,3 +118,23 @@ separately; approval does not imply that a feature is fully implemented.
 - **Verification:** 14 UI tests, lint, build, and the production dependency
   audit pass. A mutation-cache test confirms credentials and session data are
   absent.
+
+## D-009: Verify Supabase ES256 tokens and map subjects to active app users
+
+- **Status / scope:** approved; backend identity for non-development
+  environments.
+- **Decision:** verify only ES256 access tokens using the configured Supabase
+  project's JWKS and validate issuer, `authenticated` audience, expiry,
+  `nbf` when present, and UUID `sub`. Resolve `sub` to `User.id` and require
+  an active app user. Require PyJWT 2.14 or newer for unknown-key JWKS refresh
+  cooldown. Preserve the server-configured identity only in
+  `ENVIRONMENT=development`.
+- **Reason:** connect Supabase sign-in to the existing application user and
+  ownership model without trusting email/metadata, accepting a client user ID,
+  or sharing a signing secret.
+- **Source:** user-approved Stage 1 design and Stage 0 signing-mode result;
+  [Supabase JWT](https://supabase.com/docs/guides/auth/jwts) and
+  [signing-key](https://supabase.com/docs/guides/auth/signing-keys) guides;
+  [PyJWT unknown-`kid` advisory](https://github.com/jpadilla/pyjwt/security/advisories/GHSA-2gx3-rcp4-g85q).
+- **Verification:** backend auth and existing identity tests pass; deployed
+  configuration and live-token verification remain pending.

@@ -21,6 +21,15 @@ class Settings:
         "",
     )
 
+    supabase_url: str = os.getenv(
+        "SUPABASE_URL",
+        "",
+    ).strip().rstrip("/")
+    supabase_jwt_audience: str = os.getenv(
+        "SUPABASE_JWT_AUDIENCE",
+        "authenticated",
+    ).strip()
+
     # LLM provider selection
     llm_provider: str = os.getenv(
         "LLM_PROVIDER",
