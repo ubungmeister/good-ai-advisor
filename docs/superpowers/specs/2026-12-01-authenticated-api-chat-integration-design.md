@@ -159,7 +159,9 @@ confirmed as ES256, so the HS256 path is not part of this milestone.
   sole policy; require an explicit choice if multiple policies exist; if no
   policy is returned, explain that chat is unavailable rather than generating
   a policy. The user can change the policy before the first turn. A
-  conversation remains bound to its original policy.
+  conversation remains bound to its original policy. Persist the selected
+  policy ID after the first successful turn so a later policy-list refresh does
+  not clear the conversation's policy.
 - During Stage 3, keep the chat composer disabled even when policies are
   loaded and a selection is made. Enable sending only in Stage 4, once the
   selected `policy_id` is included in the first-turn request; this avoids the
@@ -227,6 +229,8 @@ starting the next one.
 - **Stage 4:** test both request shapes, safe failure messaging, manual
   first-turn and follow-up failure behavior, and account changes that clear
   page-local chat state and ignore late responses from the previous account.
+  Test a policy-list refresh that adds a second policy after a sole-policy
+  conversation starts; the original policy must remain selected for follow-ups.
   Verify the backend's existing ownership checks remain in force. Do not add
   automatic retries.
 - **Stage 5:** sign in to the existing test account from the confirmed Vercel

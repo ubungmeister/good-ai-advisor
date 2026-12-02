@@ -173,6 +173,8 @@ separately; approval does not imply that a feature is fully implemented.
 - **Account state:** key page-local chat state to the authenticated Supabase
   user; account changes clear the transcript/conversation and old in-flight
   responses must not appear in the new account's UI.
+- Persist the first-turn policy ID after success so a refreshed policy list
+  preserves the conversation's original selection.
 - **Reason:** keep the conversation bound to its original owned policy, avoid
   leaking internal errors, and avoid silently duplicating requests.
 - **Source:** approved Stage 4 integration design, user decision on manual
@@ -180,5 +182,6 @@ separately; approval does not imply that a feature is fully implemented.
   warnings.
 - **Verification:** API tests verify both exact request bodies and bearer
   transport; app tests cover answer display, follow-up, policy locking,
-  account switching, and first-turn/follow-up persistence warnings. Deployed
-  acceptance remains pending Stage 5.
+  account switching, policy-list refresh during an active conversation, and
+  first-turn/follow-up persistence warnings. Deployed acceptance remains
+  pending Stage 5.

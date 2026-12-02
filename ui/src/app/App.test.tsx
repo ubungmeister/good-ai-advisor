@@ -305,6 +305,59 @@ describe("app routes", () => {
     });
   });
 
+  it("keeps a sole policy selected if a refresh adds another policy mid-conversation", async () => {
+    const fetchMock = mockAuthenticatedApiResponses([
+      makeApiResponse(makeApiUser()),
+      makeApiResponse([makePolicy("policy-a", "POLICY-A-001")]),
+      makeApiResponse([
+        makePolicy("policy-a", "POLICY-A-001"),
+        makePolicy("policy-b", "POLICY-B-001"),
+      ]),
+    ]);
+    mockSendMessage
+      .mockResolvedValueOnce({
+        answer: "First-turn answer.",
+        conversation_id: "conversation-a",
+      })
+      .mockResolvedValueOnce({
+        answer: "Follow-up answer.",
+        conversation_id: "conversation-a",
+      });
+
+    renderAt("/");
+    authListeners[0]?.("SIGNED_IN", {
+      user: { id: "supabase-user-id", email: "auth-user@example.com" },
+    });
+
+    expect(await screen.findByText("Selected policy: POLICY-A-001")).toBeTruthy();
+    const input = screen.getByPlaceholderText(
+      "Ask about your insurance...",
+    ) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "First-turn question" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(await screen.findByText("First-turn answer.")).toBeTruthy();
+
+    await act(async () => {
+      await queryClient.invalidateQueries({
+        queryKey: ["policies", "supabase-user-id"],
+      });
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    const policySelect = await screen.findByLabelText("Policy") as HTMLSelectElement;
+    expect(policySelect.value).toBe("policy-a");
+    expect(policySelect.disabled).toBe(true);
+    expect(input.disabled).toBe(false);
+
+    fireEvent.change(input, { target: { value: "Follow-up question" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(await screen.findByText("Follow-up answer.")).toBeTruthy();
+    expect(mockSendMessage).toHaveBeenNthCalledWith(2, {
+      message: "Follow-up question",
+      conversation_id: "conversation-a",
+    });
+  });
+
   it("requires a policy choice, locks it for a conversation, and unlocks for a new one", async () => {
     mockAuthenticatedApiResponses([
       makeApiResponse(makeApiUser()),

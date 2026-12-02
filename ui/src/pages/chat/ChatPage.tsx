@@ -155,6 +155,12 @@ function ChatPageContent() {
     try {
       const response = await sendMessage(request);
 
+      if (!conversationId && authUserId) {
+        setPolicySelection({
+          userId: authUserId,
+          policyId: selectedPolicyId,
+        });
+      }
       setConversationId(response.conversation_id);
 
       setMessages((previous) => [

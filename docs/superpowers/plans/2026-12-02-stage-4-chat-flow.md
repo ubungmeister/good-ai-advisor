@@ -18,6 +18,7 @@
 - Send only a selected policy ID returned by `/api/policies`; never send a client-chosen `user_id` or an invented `policy_id`.
 - Enable the composer only after the backend user is verified, policies are loaded, and one policy is selected.
 - Keep each successful conversation bound to its original policy. Disable policy changes until the user starts a new conversation.
+- Persist the first-turn policy ID after a successful response so a policy-list refresh cannot lose the active conversation's selection.
 - Show answers and safe, useful errors; never render raw backend exception details.
 - Do not automatically retry chat requests. After an ambiguous failure, leave manual sending available but warn that the message may have been saved; a repeated first turn may create a second conversation, while a repeated follow-up may duplicate a message in the same conversation.
 - Do not add a route guard, conversation history/reopening, schema changes, deployment changes, or changes to backend ownership enforcement.
@@ -29,6 +30,7 @@
 - A new turn contains exactly `message` and `policy_id`; a follow-up contains exactly `message` and `conversation_id`, with a fresh bearer token — API transport and page tests.
 - No request can be sent while signed out, identity/policy loading or error, no policy, or multiple policies without an explicit choice — app integration tests.
 - After a successful first response, the selected policy cannot change within that conversation; “New conversation” permits a new first-turn selection — app test.
+- If a one-policy list refreshes to multiple policies during a conversation, the original policy remains selected and follow-ups stay enabled — app test.
 - Ambiguous first-turn and follow-up 503/network failures do not auto-retry, surface safe text plus the appropriate partial-persistence warning, and leave manual sending available — app tests.
 - Switching Supabase accounts clears the prior transcript/conversation ID and an old in-flight response cannot repopulate the new account's page — app integration tests.
 - Backend ownership and immutable-policy checks remain enforced — rerun the existing `test_identity_access.py` coverage.
@@ -97,6 +99,7 @@ Update and extend `App.test.tsx` to cover:
 
 - a sole policy enables the composer; first send calls `sendMessage({ message, policy_id })`, displays the answer, and records the returned conversation ID;
 - a follow-up calls `sendMessage({ message, conversation_id })` with no `policy_id` and displays the follow-up answer;
+- when the policy list expands from one policy to multiple after a first-turn success, the original policy remains selected and a follow-up still sends;
 - with multiple policies, send stays disabled until an explicit choice; after the first response the policy selector is disabled; “New conversation” resets conversation state and lets the user choose a different policy for its first turn;
 - first-turn and follow-up 503/network errors show safe text and warnings describing the corresponding duplicate risk; the composer remains available, but `sendMessage` is not called again until the user explicitly submits another message;
 - a pending `/api/users/me` request prevents both the policy request and chat sending; a policy API error also keeps chat disabled;
@@ -115,7 +118,7 @@ Expected: the new request-object assertions fail because `ChatPage` still passes
 
 - [x] **Step 3: Implement first-turn/follow-up state transitions**
 
-Remove the Stage 3 `POLICY_BOUND_CHAT_ENABLED` gate. Derive send availability from auth, current-user success, policy-query success, selection, and loading state. Build the first-turn request with `policy_id`; build follow-ups with `conversation_id`. Set the conversation ID only after a successful response and disable the policy selector while sending or while a conversation ID exists. Scope page-local transcript/conversation state to the authenticated user so an account switch remounts a clean chat page and late responses from the old page cannot appear under the new account. Keep “New conversation” resetting the local conversation and message state.
+Remove the Stage 3 `POLICY_BOUND_CHAT_ENABLED` gate. Derive send availability from auth, current-user success, policy-query success, selection, and loading state. Build the first-turn request with `policy_id`; build follow-ups with `conversation_id`. After a successful first turn, store that request's policy ID in the account-scoped selection state and set the conversation ID; disable policy changes while sending or while a conversation ID exists. Scope page-local transcript/conversation state to the authenticated user so an account switch remounts a clean chat page and late responses from the old page cannot appear under the new account. Keep “New conversation” resetting the local conversation and message state.
 
 - [x] **Step 4: Map safe chat errors and preserve manual-send behavior**
 
@@ -170,6 +173,6 @@ git diff --check
 
 Expected: all UI and targeted backend tests pass, lint/build pass, and the whitespace check reports no errors. The existing Vite chunk-size warning may remain.
 
-- [x] **Step 4: Stage 4 handoff**
+- [ ] **Step 4: Stage 4 handoff**
 
 Show the Stage 4 diff and verification results, then pause for explicit user review before Stage 5. Do not commit until the user approves this stage; do not push.

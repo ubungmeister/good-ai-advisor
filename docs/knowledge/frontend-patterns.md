@@ -65,8 +65,9 @@ project's current size.
   server data in React Query and selected-policy UI state local to `ChatPage`.
 - `ui/src/api/chat.ts` uses the shared client with a discriminated request:
   send only `policy_id` on a first turn, or only `conversation_id` on a
-  follow-up. Keep the policy fixed for an existing conversation; “New
-  conversation” begins a new policy choice.
+  follow-up. Persist the first-turn policy ID so policy-list refreshes do not
+  clear the active conversation's selection. Keep the policy fixed for an
+  existing conversation; “New conversation” begins a new policy choice.
 - Keep page-local chat state scoped to the current Supabase user. Clear the
   transcript and conversation ID on account changes, and do not display a late
   response from the prior account.
