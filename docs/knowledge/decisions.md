@@ -28,18 +28,19 @@ separately; approval does not imply that a feature is fully implemented.
 - **Verification:** automated UI tests cover restore, sign-in, sign-out and
   errors; real browser sign-in remains pending.
 
-## D-003: Bearer API client is a separate checkpoint
+## D-003: Bearer API client is introduced before chat integration
 
-- **Status / scope:** approved; frontend API client remains pending Stage 2.
-- **Decision:** when connecting chat, a shared API helper will read the current
-  Supabase session and attach its access token as a Bearer header. The backend
-  now verifies ES256 tokens through Supabase JWKS and maps `sub` to an active
-  application user before production chat can use that client.
+- **Status / scope:** approved; shared client and `/api/users/me` are
+  implemented in Stage 2; chat integration remains pending Stage 4.
+- **Decision:** a shared API helper reads the current Supabase session and
+  attaches its access token as a Bearer header. The backend verifies ES256
+  tokens through Supabase JWKS and maps `sub` to an active application user.
+  Stage 2 uses the client only for `/api/users/me`; it does not change chat.
 - **Reason:** login UI alone does not authenticate requests to FastAPI.
 - **Source:** previous project's `frontend/src/lib/api-client.ts` and
   `backend/app/dependencies/authentication.py`.
-- **Verification:** Stage 1 backend tests pass; the frontend client and live
-  deployed `/api/users/me` check remain pending.
+- **Verification:** Stage 1 backend tests and Stage 2 frontend tests pass;
+  the live deployed `/api/users/me` check remains pending.
 
 ## D-004: One reviewable implementation checkpoint at a time
 

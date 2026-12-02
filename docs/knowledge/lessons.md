@@ -11,11 +11,12 @@ transcripts.
   FastAPI chat endpoint must separately verify the Bearer JWT and map its
   subject to an active application `User`.
 - **Evidence:** `ui/src/store/auth/auth-store.ts` manages shared browser
-  session state; `server/app/core/supabase_auth.py` verifies ES256 tokens and
-  `server/app/core/identity.py` resolves their subjects to app users.
-- **Verification limit:** automated backend auth tests pass; the frontend
-  bearer client and deployed Supabase/JWKS path have not yet been verified
-  end-to-end.
+  session state; `ui/src/lib/api-client.ts` reads the current session when
+  making the `/api/users/me` request; `server/app/core/supabase_auth.py`
+  verifies ES256 tokens and `server/app/core/identity.py` resolves subjects to
+  app users.
+- **Verification limit:** automated backend/frontend tests pass; the live
+  deployed Supabase/JWKS path has not yet been verified end-to-end.
 
 ## L-002: Reuse the frontend auth flow, not an unused login proxy
 

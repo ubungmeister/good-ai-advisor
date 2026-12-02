@@ -51,16 +51,19 @@ project's current size.
 
 ## API authentication
 
-- A later shared API client should read the current Supabase session at request
-  time and send `Authorization: Bearer <access_token>`.
+- Use `ui/src/lib/api-client.ts` for backend requests. It reads the current
+  Supabase session at request time and sends
+  `Authorization: Bearer <access_token>`.
 - Build API URLs from `VITE_API_URL`; do not hard-code a deployment host in a
   view.
 - The browser must not choose a database `user_id` or `policy_id`. The backend
   verifies the JWT and resolves the authenticated Supabase subject to the
   application's user.
-- **Current limitation:** `ui/src/api/chat.ts` still sends no bearer token,
-  and the current backend rejects production chat with 401. Login state alone
-  does not authenticate `/chat`; keep that as a separate checkpoint.
+- Stage 2 uses the client only for `GET /api/users/me`. Do not change
+  `ui/src/api/chat.ts` until its separate chat-integration checkpoint; login
+  state alone still does not authenticate `/chat`.
+- Never log or put access/refresh tokens in query data, app stores, error
+  messages, or application-owned storage.
 
 ## Tests and browser checks
 

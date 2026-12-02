@@ -20,7 +20,10 @@ not a request to copy its full folder tree or dependency stack.
 - `ui/src/store/auth/auth-store.ts` owns shared Supabase auth status/user state.
 - `ui/src/lib/supabase.ts` creates the shared Supabase JS client.
 - `ui/src/lib/query-client.ts` owns the shared QueryClient.
-- `ui/src/api/chat.ts` owns the chat HTTP request.
+- `ui/src/api/chat.ts` owns the chat HTTP request; `ui/src/api/users.ts` owns
+  the current-application-user request.
+- `ui/src/lib/api-client.ts` attaches the current Supabase bearer token to
+  authenticated backend requests.
 - `index.ts` barrels define the public exports for `api`, `forms`, `hooks`,
   `pages`, and `store`, with nested exports for their feature folders.
 
@@ -31,9 +34,10 @@ physical directory; tests are not re-exported.
 
 The current frontend uses React Query and Zustand for the auth slice, React
 Router for page navigation, and MUI for the app-level light theme and baseline.
-The chat and login routes are not guarded; backend JWT verification remains a
-separate requirement. Conversation-ID routes are deferred until the UI can
-load a conversation from its route.
+The chat and login routes are not guarded. The shared API client currently
+confirms the application user through `/api/users/me`; chat requests remain
+unauthenticated until a later checkpoint. Conversation-ID routes are deferred
+until the UI can load a conversation from its route.
 
 ## Target boundaries
 
@@ -58,16 +62,18 @@ to pages or forms.
 Login form
   -> Supabase JS sign-in
   -> Supabase-managed persisted session
-  -> shared API helper reads access_token
+  -> shared API helper reads access_token for `/api/users/me`
   -> backend verifies JWT and resolves application user
-  -> protected chat and user-owned conversation history
+  -> later policy and chat requests use the same helper
 ```
 
 The login/auth-store checkpoint implements Supabase sign-in and persisted
-session state. The current backend verification/mapping and shared chat API
-helper are still pending; do not describe the chat as authenticated until
-those are implemented and verified. Browser-history routes also require the
-production host to provide SPA fallback behavior.
+session state. Backend verification/mapping is implemented in code, and the
+frontend client currently calls only `/api/users/me`. Chat and policy
+integration and live deployed verification remain pending; do not describe
+chat as authenticated until the later checkpoints are implemented and
+verified. Browser-history routes also require the production host to provide
+SPA fallback behavior.
 
 ## Reference project
 
