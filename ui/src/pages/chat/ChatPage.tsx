@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { sendMessage } from "../../api";
+import { sendMessage, type ChatRequest } from "../../api";
 import { useCurrentUser, usePolicies } from "../../hooks";
 import { ApiError } from "../../lib/api-client";
 import { useAuthStore } from "../../store";
@@ -15,10 +15,63 @@ type PolicySelection = {
   policyId: string;
 };
 
-// Stage 4 enables chat after sendMessage includes the selected policy ID.
-const POLICY_BOUND_CHAT_ENABLED = false;
+function getChatErrorMessage(error: unknown, isFirstTurn: boolean): string {
+  let message: string;
+  let mayHaveBeenPersisted = false;
+
+  if (error instanceof ApiError) {
+    if (error.kind === "unauthenticated" || error.status === 401) {
+      return "Please sign in again to continue.";
+    }
+
+    if (error.status === 404) {
+      return "The selected policy or conversation is unavailable.";
+    }
+
+    if (error.status === 503) {
+      message = "The assistant is temporarily unavailable.";
+      mayHaveBeenPersisted = true;
+    } else if (error.kind === "configuration") {
+      message = "The chat service is not configured.";
+    } else if (error.kind === "session") {
+      message = "Your sign-in session could not be verified.";
+    } else if (
+      error.kind === "network" ||
+      error.kind === "invalid-response"
+    ) {
+      message = "Could not contact the assistant.";
+      mayHaveBeenPersisted = true;
+    } else if (
+      error.kind === "http" &&
+      error.status !== undefined &&
+      error.status >= 500
+    ) {
+      message = "The assistant is temporarily unavailable.";
+      mayHaveBeenPersisted = true;
+    } else {
+      message = "Could not contact the assistant.";
+    }
+  } else {
+    message = "Could not contact the assistant.";
+    mayHaveBeenPersisted = true;
+  }
+
+  if (mayHaveBeenPersisted) {
+    const persistenceWarning = isFirstTurn
+      ? "Your message may already have been saved; sending again could create a second conversation."
+      : "Your message may already have been saved; sending again could duplicate it in this conversation.";
+    return `${message} ${persistenceWarning} Check before sending again.`;
+  }
+
+  return message;
+}
 
 export function ChatPage() {
+  const authUserId = useAuthStore((state) => state.user?.id);
+  return <ChatPageContent key={authUserId ?? "signed-out"} />;
+}
+
+function ChatPageContent() {
   const [message, setMessage] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [conversationId, setConversationId] =
@@ -47,7 +100,11 @@ export function ChatPage() {
     (policy) => policy.id === selectedPolicyId,
   );
   const canSendMessage =
-    POLICY_BOUND_CHAT_ENABLED && Boolean(selectedPolicy) && !loading;
+    authStatus === "authenticated" &&
+    applicationUser.isSuccess &&
+    policyQuery.isSuccess &&
+    Boolean(selectedPolicy) &&
+    !loading;
 
   const applicationUserError =
     applicationUser.error instanceof ApiError &&
@@ -75,9 +132,17 @@ export function ChatPage() {
   const handleSend = async () => {
     const currentMessage = message.trim();
 
-    if (!currentMessage || !canSendMessage) {
+    if (
+      !currentMessage ||
+      !canSendMessage ||
+      (!conversationId && !selectedPolicyId)
+    ) {
       return;
     }
+
+    const request: ChatRequest = conversationId
+      ? { message: currentMessage, conversation_id: conversationId }
+      : { message: currentMessage, policy_id: selectedPolicyId };
 
     setMessages((previous) => [
       ...previous,
@@ -88,10 +153,7 @@ export function ChatPage() {
     setError("");
 
     try {
-      const response = await sendMessage(
-        currentMessage,
-        conversationId,
-      );
+      const response = await sendMessage(request);
 
       setConversationId(response.conversation_id);
 
@@ -99,8 +161,8 @@ export function ChatPage() {
         ...previous,
         { role: "assistant", content: response.answer },
       ]);
-    } catch {
-      setError("Could not contact the assistant.");
+    } catch (error) {
+      setError(getChatErrorMessage(error, conversationId === null));
     } finally {
       setLoading(false);
     }
@@ -182,6 +244,7 @@ export function ChatPage() {
               <select
                 id="policy-select"
                 value={selectedPolicyId}
+                disabled={loading || Boolean(conversationId)}
                 onChange={(event) => {
                   if (authUserId) {
                     setPolicySelection({
@@ -208,9 +271,6 @@ export function ChatPage() {
               )}
             </>
           ) : null}
-          {policyQuery.isSuccess && policies.length > 0 && (
-            <p role="status">Policy-specific chat is not available yet.</p>
-          )}
         </section>
       )}
       {authStatus !== "authenticated" && (
@@ -234,7 +294,7 @@ export function ChatPage() {
         {loading && <p>Thinking...</p>}
       </section>
 
-      {error && <p>{error}</p>}
+      {error && <p role="alert">{error}</p>}
 
       <form
         onSubmit={(event) => {

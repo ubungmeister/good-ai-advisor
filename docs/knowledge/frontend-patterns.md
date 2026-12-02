@@ -63,10 +63,17 @@ project's current size.
 - Stage 2 uses the client for `GET /api/users/me`; Stage 3 loads
   `GET /api/policies` only after that account's user query succeeds. Keep policy
   server data in React Query and selected-policy UI state local to `ChatPage`.
-- Keep chat sending disabled through Stage 3, even after selection. Do not
-  change `ui/src/api/chat.ts` until Stage 4 sends `policy_id` on the first turn
-  and `conversation_id` on follow-ups; login state alone does not authenticate
-  `/chat`.
+- `ui/src/api/chat.ts` uses the shared client with a discriminated request:
+  send only `policy_id` on a first turn, or only `conversation_id` on a
+  follow-up. Keep the policy fixed for an existing conversation; “New
+  conversation” begins a new policy choice.
+- Keep page-local chat state scoped to the current Supabase user. Clear the
+  transcript and conversation ID on account changes, and do not display a late
+  response from the prior account.
+- Do not automatically retry chat requests. For an ambiguous failed turn, warn
+  that the message may have been saved; another first turn may create a second
+  conversation, while another follow-up may duplicate a message in the current
+  conversation. Login state alone does not authenticate `/chat`.
 - Never log or put access/refresh tokens in query data, app stores, error
   messages, or application-owned storage.
 

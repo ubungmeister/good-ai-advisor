@@ -169,6 +169,12 @@ confirmed as ES256, so the HS256 path is not part of this milestone.
   conversation sends `{ message, policy_id }`; a follow-up sends
   `{ message, conversation_id }` using the ID from the previous response. Do
   not send both identifiers.
+- Do not automatically retry chat requests. If an ambiguous request fails,
+  keep the composer available for an explicit user submission but show a safe
+  warning that the message may already have been saved. For a first-turn
+  failure, another send may create a second conversation; for a follow-up
+  failure, another send may duplicate the message in the same conversation.
+  Stage 5 must inspect partial records before any live retry.
 - Preserve the existing route table and page-level chat state unless a
   focused implementation need requires a small change. Do not add a route
   guard or conversation history as part of this integration.
@@ -218,8 +224,11 @@ starting the next one.
   states. A sole policy may be preselected; multiple policies require an
   explicit choice; no policy means chat cannot be sent. Do not send chat from
   this stage, even after selection; Stage 4 adds the policy-bound request.
-- **Stage 4:** test both request shapes and verify the backend's existing
-  ownership checks remain in force. Do not add automatic retries.
+- **Stage 4:** test both request shapes, safe failure messaging, manual
+  first-turn and follow-up failure behavior, and account changes that clear
+  page-local chat state and ignore late responses from the previous account.
+  Verify the backend's existing ownership checks remain in force. Do not add
+  automatic retries.
 - **Stage 5:** sign in to the existing test account from the confirmed Vercel
   origin, verify `/api/users/me` and `/api/policies`, and make one intentional
   first-turn live chat request. Confirm the conversation is bound to the

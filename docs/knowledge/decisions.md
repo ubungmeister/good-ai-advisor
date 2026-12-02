@@ -31,16 +31,20 @@ separately; approval does not imply that a feature is fully implemented.
 ## D-003: Bearer API client is introduced before chat integration
 
 - **Status / scope:** approved; shared client and `/api/users/me` are
-  implemented in Stage 2; chat integration remains pending Stage 4.
+  implemented in Stage 2; policy loading is implemented in Stage 3; policy-bound
+  chat integration is implemented in Stage 4.
 - **Decision:** a shared API helper reads the current Supabase session and
   attaches its access token as a Bearer header. The backend verifies ES256
   tokens through Supabase JWKS and maps `sub` to an active application user.
-  Stage 2 uses the client only for `/api/users/me`; it does not change chat.
+  `/api/users/me`, `/api/policies`, and `/chat` use this helper. The first chat
+  turn sends a selected `policy_id`; follow-ups send only the returned
+  `conversation_id`.
 - **Reason:** login UI alone does not authenticate requests to FastAPI.
 - **Source:** previous project's `frontend/src/lib/api-client.ts` and
   `backend/app/dependencies/authentication.py`.
-- **Verification:** Stage 1 backend tests and Stage 2 frontend tests pass;
-  the live deployed `/api/users/me` check remains pending.
+- **Verification:** Stage 1 backend tests, Stage 2/3/4 frontend tests, and the
+  Stage 4 chat-ownership regression test pass; live deployed acceptance remains
+  pending Stage 5.
 
 ## D-004: One reviewable implementation checkpoint at a time
 
@@ -155,3 +159,26 @@ separately; approval does not imply that a feature is fully implemented.
 - **Verification:** Stage 3 UI tests cover loading, identity gating, policy
   counts, retry, account changes, and the disabled composer; deployed
   verification remains pending Stage 5.
+
+## D-011: Use mutually exclusive policy/conversation chat identifiers
+
+- **Status / scope:** approved; Stage 4 chat flow.
+- **Decision:** represent chat requests as a discriminated union. A first turn
+  contains `message` and a policy ID returned by `/api/policies`; a follow-up
+  contains `message` and the existing conversation ID. Do not send both IDs or
+  automatically retry. After an ambiguous error, leave manual sending available
+  with a warning that partial persistence may have occurred; a repeated first
+  turn may create another conversation, and a repeated follow-up may duplicate
+  a message in the existing conversation.
+- **Account state:** key page-local chat state to the authenticated Supabase
+  user; account changes clear the transcript/conversation and old in-flight
+  responses must not appear in the new account's UI.
+- **Reason:** keep the conversation bound to its original owned policy, avoid
+  leaking internal errors, and avoid silently duplicating requests.
+- **Source:** approved Stage 4 integration design, user decision on manual
+  sending after failure, and review requirement for follow-up persistence
+  warnings.
+- **Verification:** API tests verify both exact request bodies and bearer
+  transport; app tests cover answer display, follow-up, policy locking,
+  account switching, and first-turn/follow-up persistence warnings. Deployed
+  acceptance remains pending Stage 5.
