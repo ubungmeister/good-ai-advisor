@@ -51,16 +51,32 @@ project's current size.
 
 ## API authentication
 
-- A later shared API client should read the current Supabase session at request
-  time and send `Authorization: Bearer <access_token>`.
+- Use `ui/src/lib/api-client.ts` for backend requests. It reads the current
+  Supabase session at request time and sends
+  `Authorization: Bearer <access_token>`.
 - Build API URLs from `VITE_API_URL`; do not hard-code a deployment host in a
   view.
-- The browser must not choose a database `user_id` or `policy_id`. The backend
-  verifies the JWT and resolves the authenticated Supabase subject to the
-  application's user.
-- **Current limitation:** `ui/src/api/chat.ts` still sends no bearer token,
-  and the current backend rejects production chat with 401. Login state alone
-  does not authenticate `/chat`; keep that as a separate checkpoint.
+- The browser must not supply a client-chosen `user_id` or invent an arbitrary
+  `policy_id`. The backend resolves the user from the verified JWT and enforces
+  policy ownership; chat may send only a policy ID returned by `/api/policies`
+  for the authenticated account.
+- Stage 2 uses the client for `GET /api/users/me`; Stage 3 loads
+  `GET /api/policies` only after that account's user query succeeds. Keep policy
+  server data in React Query and selected-policy UI state local to `ChatPage`.
+- `ui/src/api/chat.ts` uses the shared client with a discriminated request:
+  send only `policy_id` on a first turn, or only `conversation_id` on a
+  follow-up. Persist the first-turn policy ID so policy-list refreshes do not
+  clear the active conversation's selection. Keep the policy fixed for an
+  existing conversation; “New conversation” begins a new policy choice.
+- Keep page-local chat state scoped to the current Supabase user. Clear the
+  transcript and conversation ID on account changes, and do not display a late
+  response from the prior account.
+- Do not automatically retry chat requests. For an ambiguous failed turn, warn
+  that the message may have been saved; another first turn may create a second
+  conversation, while another follow-up may duplicate a message in the current
+  conversation. Login state alone does not authenticate `/chat`.
+- Never log or put access/refresh tokens in query data, app stores, error
+  messages, or application-owned storage.
 
 ## Tests and browser checks
 

@@ -6,15 +6,17 @@ transcripts.
 
 ## L-001: Supabase login does not authenticate backend requests by itself
 
-- **Status / scope:** verified in this repository's current code.
+- **Status / scope:** verified in this repository's backend code.
 - **Lesson:** a successful Supabase browser sign-in creates a session, but the
   FastAPI chat endpoint must separately verify the Bearer JWT and map its
-  subject to an application `User`.
+  subject to an active application `User`.
 - **Evidence:** `ui/src/store/auth/auth-store.ts` manages shared browser
-  session state; `server/app/core/identity.py` only accepts the local
-  development identity and returns 401 outside development.
-- **Verification limit:** real Supabase sign-in and production JWT mapping
-  have not yet been tested end-to-end.
+  session state; `ui/src/lib/api-client.ts` reads the current session when
+  making the `/api/users/me` request; `server/app/core/supabase_auth.py`
+  verifies ES256 tokens and `server/app/core/identity.py` resolves subjects to
+  app users.
+- **Verification limit:** automated backend/frontend tests pass; the live
+  deployed Supabase/JWKS path has not yet been verified end-to-end.
 
 ## L-002: Reuse the frontend auth flow, not an unused login proxy
 

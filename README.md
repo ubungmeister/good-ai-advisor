@@ -126,7 +126,7 @@ Read [interactive chat latency](server/docs/chat-latency.md) for measured reques
 
 ## Security and project boundaries
 
-This prototype **does not implement production authentication**. In explicit `ENVIRONMENT=development`, the server selects a configured synthetic user; the client cannot supply arbitrary user identity. Policy and conversation ownership checks are enforced. Outside development, protected endpoints reject access until production authentication is implemented.
+The backend validates Supabase ES256 bearer tokens outside development and resolves the verified subject to an active application user. In explicit `ENVIRONMENT=development`, the server still selects a configured synthetic user; the client cannot supply arbitrary user identity. Policy and conversation ownership checks are enforced. Deployed environment configuration and full live-path verification are still pending; this remains a synthetic-data prototype, not a production-ready insurance system.
 
 The assistant also applies separate **AI-safety controls**: critical-situation routing, source-grounding validation, controlled retries, and safe fallback responses. These are **not substitutes for** authentication, authorization, privacy controls, or security testing. Runtime diagnostics avoid printing message content and other sensitive response data; deployment access-log configuration remains a separate concern.
 
@@ -227,7 +227,7 @@ The seeded database integration test requires a properly initialized local datab
 
 ## Current limitations and planned improvements
 
-- Production authentication and deployment hardening are not yet implemented.
+- Deployed Supabase auth configuration and full live authentication/API verification are still pending, along with broader deployment hardening.
 - Retrieval evaluation uses a small, article-labelled dataset; independent label review and end-to-end answer-quality evaluation are still needed.
 - A hosted demo, automated CI and broader integration/security tests remain future work.
 
