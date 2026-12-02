@@ -56,12 +56,17 @@ project's current size.
   `Authorization: Bearer <access_token>`.
 - Build API URLs from `VITE_API_URL`; do not hard-code a deployment host in a
   view.
-- The browser must not choose a database `user_id` or `policy_id`. The backend
-  verifies the JWT and resolves the authenticated Supabase subject to the
-  application's user.
-- Stage 2 uses the client only for `GET /api/users/me`. Do not change
-  `ui/src/api/chat.ts` until its separate chat-integration checkpoint; login
-  state alone still does not authenticate `/chat`.
+- The browser must not supply a client-chosen `user_id` or invent an arbitrary
+  `policy_id`. The backend resolves the user from the verified JWT and enforces
+  policy ownership; chat may send only a policy ID returned by `/api/policies`
+  for the authenticated account.
+- Stage 2 uses the client for `GET /api/users/me`; Stage 3 loads
+  `GET /api/policies` only after that account's user query succeeds. Keep policy
+  server data in React Query and selected-policy UI state local to `ChatPage`.
+- Keep chat sending disabled through Stage 3, even after selection. Do not
+  change `ui/src/api/chat.ts` until Stage 4 sends `policy_id` on the first turn
+  and `conversation_id` on follow-ups; login state alone does not authenticate
+  `/chat`.
 - Never log or put access/refresh tokens in query data, app stores, error
   messages, or application-owned storage.
 

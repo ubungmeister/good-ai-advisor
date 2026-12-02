@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { sendMessage } from "../../api";
-import { useCurrentUser } from "../../hooks";
+import { useCurrentUser, usePolicies } from "../../hooks";
 import { ApiError } from "../../lib/api-client";
 import { useAuthStore } from "../../store";
 
@@ -10,6 +10,14 @@ type ChatMessage = {
   content: string;
 };
 
+type PolicySelection = {
+  userId: string;
+  policyId: string;
+};
+
+// Stage 4 enables chat after sendMessage includes the selected policy ID.
+const POLICY_BOUND_CHAT_ENABLED = false;
+
 export function ChatPage() {
   const [message, setMessage] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -17,9 +25,29 @@ export function ChatPage() {
     useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [policySelection, setPolicySelection] =
+    useState<PolicySelection | null>(null);
   const authStatus = useAuthStore((state) => state.status);
   const user = useAuthStore((state) => state.user);
+  const authUserId = useAuthStore((state) => state.user?.id);
   const applicationUser = useCurrentUser();
+  const policyQuery = usePolicies();
+  const policies = policyQuery.data ?? [];
+  const requestedPolicyId =
+    policySelection && policySelection.userId === authUserId
+      ? policySelection.policyId
+      : "";
+  const selectedPolicyId =
+    policies.length === 1
+      ? policies[0].id
+      : policies.some((policy) => policy.id === requestedPolicyId)
+        ? requestedPolicyId
+        : "";
+  const selectedPolicy = policies.find(
+    (policy) => policy.id === selectedPolicyId,
+  );
+  const canSendMessage =
+    POLICY_BOUND_CHAT_ENABLED && Boolean(selectedPolicy) && !loading;
 
   const applicationUserError =
     applicationUser.error instanceof ApiError &&
@@ -33,10 +61,21 @@ export function ChatPage() {
         ? "The application account service is temporarily unavailable."
         : "Unable to verify your application account.";
 
+  const policyError =
+    policyQuery.error instanceof ApiError &&
+    policyQuery.error.kind === "http" &&
+    policyQuery.error.status === 401
+      ? "Please sign in again to load your policies."
+      : policyQuery.error instanceof ApiError &&
+          policyQuery.error.kind === "http" &&
+          policyQuery.error.status === 503
+        ? "Your policies are temporarily unavailable."
+        : "Unable to load your policies.";
+
   const handleSend = async () => {
     const currentMessage = message.trim();
 
-    if (!currentMessage || loading) {
+    if (!currentMessage || !canSendMessage) {
       return;
     }
 
@@ -114,6 +153,70 @@ export function ChatPage() {
         </section>
       )}
 
+      {authStatus === "authenticated" && applicationUser.isSuccess && (
+        <section aria-label="Policies" aria-live="polite">
+          {policyQuery.isPending ? (
+            <p role="status">Loading your policies...</p>
+          ) : policyQuery.isError ? (
+            <>
+              <p role="alert">{policyError}</p>
+              <button
+                type="button"
+                disabled={policyQuery.isFetching}
+                onClick={() => void policyQuery.refetch()}
+              >
+                {policyQuery.isFetching ? "Retrying..." : "Retry policies"}
+              </button>
+            </>
+          ) : policyQuery.isSuccess && policies.length === 0 ? (
+            <p role="status">
+              No policies are available for this account. Chat is unavailable.
+            </p>
+          ) : policyQuery.isSuccess && policies.length === 1 ? (
+            <p role="status">
+              Selected policy: {policies[0].policy_number}
+            </p>
+          ) : policyQuery.isSuccess && policies.length > 1 ? (
+            <>
+              <label htmlFor="policy-select">Policy</label>
+              <select
+                id="policy-select"
+                value={selectedPolicyId}
+                onChange={(event) => {
+                  if (authUserId) {
+                    setPolicySelection({
+                      userId: authUserId,
+                      policyId: event.target.value,
+                    });
+                  }
+                }}
+              >
+                <option value="">Select a policy</option>
+                {policies.map((policy) => (
+                  <option key={policy.id} value={policy.id}>
+                    {policy.policy_number} — {policy.policy_status} (
+                    {policy.start_date} to {policy.end_date})
+                  </option>
+                ))}
+              </select>
+              {selectedPolicy ? (
+                <p role="status">
+                  Selected policy: {selectedPolicy.policy_number}
+                </p>
+              ) : (
+                <p role="status">Select a policy before starting chat.</p>
+              )}
+            </>
+          ) : null}
+          {policyQuery.isSuccess && policies.length > 0 && (
+            <p role="status">Policy-specific chat is not available yet.</p>
+          )}
+        </section>
+      )}
+      {authStatus !== "authenticated" && (
+        <p role="status">Sign in to load your policies before chatting.</p>
+      )}
+
       <button onClick={startNewConversation} disabled={loading}>
         New conversation
       </button>
@@ -143,10 +246,10 @@ export function ChatPage() {
           value={message}
           onChange={(event) => setMessage(event.target.value)}
           placeholder="Ask about your insurance..."
-          disabled={loading}
+          disabled={!canSendMessage}
         />
 
-        <button type="submit" disabled={loading || !message.trim()}>
+        <button type="submit" disabled={!canSendMessage || !message.trim()}>
           Send
         </button>
       </form>

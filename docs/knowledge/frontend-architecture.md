@@ -16,12 +16,13 @@ not a request to copy its full folder tree or dependency stack.
 - `ui/src/pages/not-found/NotFoundPage.tsx` renders unknown routes.
 - `ui/src/pages/auth/LoginPage.tsx` composes the signed-in state or login form.
 - `ui/src/forms/auth/LoginForm.tsx` owns email/password inputs.
-- `ui/src/hooks/auth/` owns login/logout mutations.
+- `ui/src/hooks/auth/` owns login/logout mutations and the current-user/policy
+  queries.
 - `ui/src/store/auth/auth-store.ts` owns shared Supabase auth status/user state.
 - `ui/src/lib/supabase.ts` creates the shared Supabase JS client.
 - `ui/src/lib/query-client.ts` owns the shared QueryClient.
-- `ui/src/api/chat.ts` owns the chat HTTP request; `ui/src/api/users.ts` owns
-  the current-application-user request.
+- `ui/src/api/chat.ts` owns the chat HTTP request; `ui/src/api/users.ts` and
+  `ui/src/api/policies.ts` own current-user and owned-policy requests.
 - `ui/src/lib/api-client.ts` attaches the current Supabase bearer token to
   authenticated backend requests.
 - `index.ts` barrels define the public exports for `api`, `forms`, `hooks`,
@@ -34,10 +35,13 @@ physical directory; tests are not re-exported.
 
 The current frontend uses React Query and Zustand for the auth slice, React
 Router for page navigation, and MUI for the app-level light theme and baseline.
-The chat and login routes are not guarded. The shared API client currently
-confirms the application user through `/api/users/me`; chat requests remain
-unauthenticated until a later checkpoint. Conversation-ID routes are deferred
-until the UI can load a conversation from its route.
+The chat and login routes are not guarded. The shared API client confirms the
+application user through `/api/users/me`, then loads owned policies through
+`/api/policies`. Policy data stays in React Query and the selected policy stays
+local to `ChatPage`. Stage 3 keeps chat sending disabled until Stage 4 wires the
+selected `policy_id` into the first request; `ui/src/api/chat.ts` remains
+unchanged. Conversation-ID routes are deferred until the UI can load a
+conversation from its route.
 
 ## Target boundaries
 
@@ -46,7 +50,7 @@ until the UI can load a conversation from its route.
 | `app` | Compose global providers, theme, and route table |
 | `pages` | Compose feature screens for each route |
 | `forms` | Own controlled auth inputs and their local state |
-| `auth` hooks | Own asynchronous Supabase login/logout mutations |
+| `auth` hooks | Own login/logout mutations and account-scoped current-user/policy queries |
 | `auth` store | Own shared authentication status and current user |
 | `api` helpers | Build backend requests and attach the current access token |
 | backend auth dependency | Verify the Supabase JWT and resolve it to an application user |
@@ -64,16 +68,19 @@ Login form
   -> Supabase-managed persisted session
   -> shared API helper reads access_token for `/api/users/me`
   -> backend verifies JWT and resolves application user
-  -> later policy and chat requests use the same helper
+  -> `/api/policies` loads after identity verification
+  -> Stage 4 sends selected policy_id on the first chat request
 ```
 
 The login/auth-store checkpoint implements Supabase sign-in and persisted
 session state. Backend verification/mapping is implemented in code, and the
-frontend client currently calls only `/api/users/me`. Chat and policy
-integration and live deployed verification remain pending; do not describe
-chat as authenticated until the later checkpoints are implemented and
-verified. Browser-history routes also require the production host to provide
-SPA fallback behavior.
+frontend client calls `/api/users/me` followed by `/api/policies` after
+identity verification. Stage 3 owns policy loading and selection; chat sending
+remains disabled until Stage 4 wires the selected policy into the chat request.
+Live deployed verification remains pending; do not describe chat as
+authenticated until the later checkpoints are implemented and verified.
+Browser-history routes also require the production host to provide SPA
+fallback behavior.
 
 ## Reference project
 

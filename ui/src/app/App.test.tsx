@@ -8,6 +8,7 @@ import {
   vi,
 } from "vitest";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -50,6 +51,56 @@ function emitInitialSignedOutEvent() {
   authListeners[0]?.("INITIAL_SESSION", null);
 }
 
+function makeApiUser(id = "app-user-id", email = "app-user@example.com") {
+  return {
+    id,
+    email,
+    status: "ACTIVE",
+    person: {
+      first_name: "Test",
+      last_name: "User",
+      date_of_birth: null,
+      phone: null,
+    },
+  };
+}
+
+function makePolicy(id: string, policyNumber: string) {
+  return {
+    id,
+    policy_number: policyNumber,
+    policy_status: "ACTIVE",
+    payment_status: "PAID",
+    start_date: "2026-01-01",
+    end_date: "2026-12-31",
+    premium_amount: "145.50",
+    currency: "USD",
+    paid_at: "2026-01-02T10:00:00",
+  };
+}
+
+function makeApiResponse(body: unknown, status = 200) {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    json: vi.fn().mockResolvedValue(body),
+  };
+}
+
+function mockAuthenticatedApiResponses(responses: unknown[]) {
+  vi.stubEnv("VITE_API_URL", "https://api.example");
+  auth.getSession.mockResolvedValue({
+    data: { session: { access_token: "stage-3-test-token" } },
+    error: null,
+  });
+  const pendingResponses = [...responses];
+  const fetchMock = vi
+    .fn()
+    .mockImplementation(() => Promise.resolve(pendingResponses.shift()));
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+
 function renderAt(pathname: string) {
   const router = createMemoryRouter(appRoutes, {
     initialEntries: [pathname],
@@ -82,16 +133,19 @@ describe("app routes", () => {
     vi.unstubAllEnvs();
   });
 
-  it("keeps the chat available to signed-out users at the root route", async () => {
+  it("keeps the chat route available but disables sending for signed-out users", async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
 
     renderAt("/");
     emitInitialSignedOutEvent();
 
-    expect(
-      await screen.findByPlaceholderText("Ask about your insurance..."),
-    ).toBeTruthy();
+    const input = await screen.findByPlaceholderText(
+      "Ask about your insurance...",
+    ) as HTMLInputElement;
+    expect(input.disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled)
+      .toBe(true);
     expect(screen.getByRole("link", { name: "Sign in" })).toBeTruthy();
     expect(fetchMock).not.toHaveBeenCalled();
   });
@@ -104,29 +158,19 @@ describe("app routes", () => {
 
     expect(await screen.findByText("Checking sign-in...")).toBeTruthy();
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(
-      await screen.findByPlaceholderText("Ask about your insurance..."),
-    ).toBeTruthy();
+    const input = await screen.findByPlaceholderText(
+      "Ask about your insurance...",
+    ) as HTMLInputElement;
+    expect(input.disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled)
+      .toBe(true);
   });
 
-  it("confirms the application user without changing chat requests", async () => {
-    vi.stubEnv("VITE_API_URL", "https://api.example");
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      status: 200,
-      json: async () => ({
-        id: "app-user-id",
-        email: "app-user@example.com",
-        status: "ACTIVE",
-        person: {
-          first_name: "Test",
-          last_name: "User",
-          date_of_birth: null,
-          phone: null,
-        },
-      }),
-    });
-    vi.stubGlobal("fetch", fetchMock);
+  it("confirms the application user and does not send chat while loading policies", async () => {
+    const fetchMock = mockAuthenticatedApiResponses([
+      makeApiResponse(makeApiUser()),
+      makeApiResponse([]),
+    ]);
     auth.getSession.mockResolvedValue({
       data: { session: { access_token: "test-access-token" } },
       error: null,
@@ -140,11 +184,18 @@ describe("app routes", () => {
     expect(
       await screen.findByText("Application account: app-user@example.com"),
     ).toBeTruthy();
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(url).toBe("https://api.example/api/users/me");
-    expect(init.method ?? "GET").toBe("GET");
-    expect(new Headers(init.headers).get("Authorization")).toBe(
+    expect(
+      await screen.findByText(
+        "No policies are available for this account. Chat is unavailable.",
+      ),
+    ).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const calls = fetchMock.mock.calls as [string, RequestInit][];
+    expect(calls.map(([url]) => url)).toEqual([
+      "https://api.example/api/users/me",
+      "https://api.example/api/policies",
+    ]);
+    expect(new Headers(calls[0][1].headers).get("Authorization")).toBe(
       "Bearer test-access-token",
     );
     expect(mockSendMessage).not.toHaveBeenCalled();
@@ -152,7 +203,7 @@ describe("app routes", () => {
       .toBeTruthy();
   });
 
-  it("shows a safe API identity error while leaving chat available", async () => {
+  it("shows a safe API identity error while keeping chat disabled", async () => {
     vi.stubEnv("VITE_API_URL", "https://api.example");
     const fetchMock = vi.fn().mockResolvedValue({
       ok: false,
@@ -175,10 +226,241 @@ describe("app routes", () => {
       "Please sign in again to verify your application account.",
     );
     expect(alert.textContent).not.toContain("private token verification detail");
-    expect(
-      await screen.findByPlaceholderText("Ask about your insurance..."),
-    ).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const input = await screen.findByPlaceholderText(
+      "Ask about your insurance...",
+    ) as HTMLInputElement;
+    expect(input.disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled)
+      .toBe(true);
     expect(mockSendMessage).not.toHaveBeenCalled();
+  });
+
+  it("loads only the verified account's policies and preselects a sole policy", async () => {
+    const fetchMock = mockAuthenticatedApiResponses([
+      makeApiResponse(makeApiUser()),
+      makeApiResponse([makePolicy("policy-1", "POLICY-001")]),
+    ]);
+
+    renderAt("/");
+    authListeners[0]?.("SIGNED_IN", {
+      user: { id: "supabase-user-id", email: "auth-user@example.com" },
+    });
+
+    expect(
+      await screen.findByText("Selected policy: POLICY-001"),
+    ).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const calls = fetchMock.mock.calls as [string, RequestInit][];
+    expect(calls.map(([url]) => url)).toEqual([
+      "https://api.example/api/users/me",
+      "https://api.example/api/policies",
+    ]);
+    expect(calls[1][1].method ?? "GET").toBe("GET");
+    expect(new Headers(calls[1][1].headers).get("Authorization")).toBe(
+      "Bearer stage-3-test-token",
+    );
+
+    const input = screen.getByPlaceholderText(
+      "Ask about your insurance...",
+    ) as HTMLInputElement;
+    expect(input.disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled)
+      .toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(mockSendMessage).not.toHaveBeenCalled();
+  });
+
+  it("requires an explicit choice among multiple policies without enabling chat", async () => {
+    mockAuthenticatedApiResponses([
+      makeApiResponse(makeApiUser()),
+      makeApiResponse([
+        makePolicy("policy-1", "POLICY-001"),
+        makePolicy("policy-2", "POLICY-002"),
+      ]),
+    ]);
+
+    renderAt("/");
+    authListeners[0]?.("SIGNED_IN", {
+      user: { id: "supabase-user-id", email: "auth-user@example.com" },
+    });
+
+    const policySelect = await screen.findByLabelText(
+      "Policy",
+    ) as HTMLSelectElement;
+    expect(policySelect.value).toBe("");
+    expect(
+      screen.getByRole("option", { name: "Select a policy" }),
+    ).toBeTruthy();
+
+    fireEvent.change(policySelect, { target: { value: "policy-2" } });
+    expect(policySelect.value).toBe("policy-2");
+    expect(
+      (screen.getByPlaceholderText(
+        "Ask about your insurance...",
+      ) as HTMLInputElement).disabled,
+    ).toBe(true);
+    expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled)
+      .toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(mockSendMessage).not.toHaveBeenCalled();
+  });
+
+  it("explains an empty policy list and keeps chat disabled", async () => {
+    mockAuthenticatedApiResponses([
+      makeApiResponse(makeApiUser()),
+      makeApiResponse([]),
+    ]);
+
+    renderAt("/");
+    authListeners[0]?.("SIGNED_IN", {
+      user: { id: "supabase-user-id", email: "auth-user@example.com" },
+    });
+
+    expect(
+      await screen.findByText(
+        "No policies are available for this account. Chat is unavailable.",
+      ),
+    ).toBeTruthy();
+    expect(
+      (screen.getByPlaceholderText(
+        "Ask about your insurance...",
+      ) as HTMLInputElement).disabled,
+    ).toBe(true);
+    expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled)
+      .toBe(true);
+    expect(mockSendMessage).not.toHaveBeenCalled();
+  });
+
+  it("does not fetch policies when application identity verification fails", async () => {
+    const fetchMock = mockAuthenticatedApiResponses([
+      makeApiResponse({ detail: "private token verification detail" }, 401),
+    ]);
+
+    renderAt("/");
+    authListeners[0]?.("SIGNED_IN", {
+      user: { id: "supabase-user-id", email: "auth-user@example.com" },
+    });
+
+    expect(
+      await screen.findByText(
+        "Please sign in again to verify your application account.",
+      ),
+    ).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(
+      "https://api.example/api/users/me",
+    );
+    expect(
+      (screen.getByPlaceholderText(
+        "Ask about your insurance...",
+      ) as HTMLInputElement).disabled,
+    ).toBe(true);
+  });
+
+  it("shows a loading status while the owned-policy request is pending", async () => {
+    let resolvePolicies!: (response: unknown) => void;
+    const pendingPolicies = new Promise<unknown>((resolve) => {
+      resolvePolicies = resolve;
+    });
+    mockAuthenticatedApiResponses([
+      makeApiResponse(makeApiUser()),
+      pendingPolicies,
+    ]);
+
+    renderAt("/");
+    authListeners[0]?.("SIGNED_IN", {
+      user: { id: "supabase-user-id", email: "auth-user@example.com" },
+    });
+
+    expect(await screen.findByText("Loading your policies...")).toBeTruthy();
+    expect(
+      (screen.getByPlaceholderText(
+        "Ask about your insurance...",
+      ) as HTMLInputElement).disabled,
+    ).toBe(true);
+
+    await act(async () => {
+      resolvePolicies(makeApiResponse([makePolicy("policy-pending", "POLICY-PENDING")]));
+      await pendingPolicies;
+    });
+
+    expect(
+      await screen.findByText("Selected policy: POLICY-PENDING"),
+    ).toBeTruthy();
+  });
+
+  it("shows a safe policy error and retries the policy request", async () => {
+    const fetchMock = mockAuthenticatedApiResponses([
+      makeApiResponse(makeApiUser()),
+      makeApiResponse({ detail: "private policy database trace" }, 503),
+      makeApiResponse([]),
+    ]);
+
+    renderAt("/");
+    authListeners[0]?.("SIGNED_IN", {
+      user: { id: "supabase-user-id", email: "auth-user@example.com" },
+    });
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe(
+      "Your policies are temporarily unavailable.",
+    );
+    expect(alert.textContent).not.toContain("private policy database trace");
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Retry policies" }),
+    );
+
+    expect(
+      await screen.findByText(
+        "No policies are available for this account. Chat is unavailable.",
+      ),
+    ).toBeTruthy();
+    expect(
+      fetchMock.mock.calls.filter(([url]) =>
+        String(url).endsWith("/api/policies"),
+      ),
+    ).toHaveLength(2);
+  });
+
+  it("does not carry a policy selection across Supabase accounts", async () => {
+    mockAuthenticatedApiResponses([
+      makeApiResponse(makeApiUser("app-user-a", "user-a@example.com")),
+      makeApiResponse([
+        makePolicy("policy-a-1", "POLICY-A-001"),
+        makePolicy("policy-a-2", "POLICY-A-002"),
+      ]),
+      makeApiResponse(makeApiUser("app-user-b", "user-b@example.com")),
+      makeApiResponse([
+        makePolicy("policy-b-1", "POLICY-B-001"),
+        makePolicy("policy-b-2", "POLICY-B-002"),
+      ]),
+    ]);
+
+    renderAt("/");
+    authListeners[0]?.("SIGNED_IN", {
+      user: { id: "supabase-user-a", email: "auth-user-a@example.com" },
+    });
+
+    const policySelectA = await screen.findByLabelText(
+      "Policy",
+    ) as HTMLSelectElement;
+    fireEvent.change(policySelectA, { target: { value: "policy-a-2" } });
+    expect(policySelectA.value).toBe("policy-a-2");
+
+    authListeners[0]?.("SIGNED_IN", {
+      user: { id: "supabase-user-b", email: "auth-user-b@example.com" },
+    });
+
+    expect(
+      await screen.findByText("Application account: user-b@example.com"),
+    ).toBeTruthy();
+    expect(
+      await screen.findByRole("option", { name: /POLICY-B-001/ }),
+    ).toBeTruthy();
+    expect(
+      (screen.getByLabelText("Policy") as HTMLSelectElement).value,
+    ).toBe("");
   });
 
   it("navigates from chat to the login route", async () => {
@@ -209,22 +491,17 @@ describe("app routes", () => {
     expect(screen.getByRole("heading", { name: "Page not found" })).toBeTruthy();
   });
 
-  it("preserves chat submission behavior after the page is extracted", async () => {
-    mockSendMessage.mockResolvedValue({
-      conversation_id: "conversation-1",
-      answer: "Assistant response",
-    });
-
+  it("keeps legacy chat sending disabled until the policy-bound flow exists", async () => {
     renderAt("/");
     emitInitialSignedOutEvent();
 
-    fireEvent.change(
-      await screen.findByPlaceholderText("Ask about your insurance..."),
-      { target: { value: "  coverage details  " } },
-    );
+    const input = await screen.findByPlaceholderText(
+      "Ask about your insurance...",
+    ) as HTMLInputElement;
+    expect(input.disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled)
+      .toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
-
-    expect(await screen.findByText("Assistant response")).toBeTruthy();
-    expect(sendMessage).toHaveBeenCalledWith("coverage details", null);
+    expect(sendMessage).not.toHaveBeenCalled();
   });
 });

@@ -160,6 +160,11 @@ confirmed as ES256, so the HS256 path is not part of this milestone.
   policy is returned, explain that chat is unavailable rather than generating
   a policy. The user can change the policy before the first turn. A
   conversation remains bound to its original policy.
+- During Stage 3, keep the chat composer disabled even when policies are
+  loaded and a selection is made. Enable sending only in Stage 4, once the
+  selected `policy_id` is included in the first-turn request; this avoids the
+  existing development fallback silently binding a conversation to a
+  different demo policy.
 - Keep chat requests at the existing `/chat` path and response shape. A new
   conversation sends `{ message, policy_id }`; a follow-up sends
   `{ message, conversation_id }` using the ID from the previous response. Do
@@ -211,7 +216,8 @@ starting the next one.
   requests in this stage.
 - **Stage 3:** test loading, empty, single-policy, multi-policy, and error
   states. A sole policy may be preselected; multiple policies require an
-  explicit choice; no policy means chat cannot be sent.
+  explicit choice; no policy means chat cannot be sent. Do not send chat from
+  this stage, even after selection; Stage 4 adds the policy-bound request.
 - **Stage 4:** test both request shapes and verify the backend's existing
   ownership checks remain in force. Do not add automatic retries.
 - **Stage 5:** sign in to the existing test account from the confirmed Vercel

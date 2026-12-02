@@ -139,3 +139,19 @@ separately; approval does not imply that a feature is fully implemented.
   [PyJWT unknown-`kid` advisory](https://github.com/jpadilla/pyjwt/security/advisories/GHSA-2gx3-rcp4-g85q).
 - **Verification:** backend auth and existing identity tests pass; deployed
   configuration and live-token verification remain pending.
+
+## D-010: Load and select owned policies before policy-bound chat
+
+- **Status / scope:** approved; Stage 3 policy loading and selection.
+- **Decision:** after `/api/users/me` succeeds, load owned policies through
+  `/api/policies` into an account-scoped React Query. Preselect a sole policy,
+  require an explicit choice among multiple policies, and explain when none
+  exist. Keep the selection local to `ChatPage`. Keep chat sending disabled
+  until Stage 4 includes the selected `policy_id` in the first request.
+- **Reason:** use only backend-owned policy choices and avoid the development
+  fallback silently binding a new conversation to a different demo policy.
+- **Source:** approved Stage 3 integration design and user confirmation that
+  chat remains disabled until Stage 4.
+- **Verification:** Stage 3 UI tests cover loading, identity gating, policy
+  counts, retry, account changes, and the disabled composer; deployed
+  verification remains pending Stage 5.
