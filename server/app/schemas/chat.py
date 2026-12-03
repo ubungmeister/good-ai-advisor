@@ -8,11 +8,11 @@ class ChatRequest(BaseModel):
 
     message: str
 
-    # None starts a new conversation.
-    # An existing ID continues that conversation.
+    # The /chat route enforces one target. Both fields remain optional in the
+    # schema so the development-only server policy fallback can handle neither.
     conversation_id: uuid.UUID | None = None
 
-    # Policy selected by the user in the UI.
+    # Policy selected by the user in the UI for a first turn.
     policy_id: uuid.UUID | None = None
 
 

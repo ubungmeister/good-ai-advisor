@@ -26,12 +26,24 @@ async def chat(
     chat_service: ChatService = Depends(get_chat_service),
 ):
     policy_id = request.policy_id
-    # Only a new conversation may inherit the server's demo policy.
-    if (request.conversation_id is None and policy_id is None
-            and settings.environment == "development" and settings.dev_policy_id):
+    conversation_id = request.conversation_id
+    if policy_id is not None and conversation_id is not None:
+        raise HTTPException(
+            status_code=422,
+            detail="Exactly one chat target is required.",
+        )
+
+    # Only development may omit the first-turn policy, and only when a
+    # server-configured demo policy can supply it.
+    if conversation_id is None and policy_id is None:
+        if settings.environment != "development":
+            raise HTTPException(
+                status_code=422,
+                detail="Exactly one chat target is required.",
+            )
         try:
             policy_id = uuid.UUID(settings.dev_policy_id)
-        except ValueError:
+        except (ValueError, TypeError, AttributeError):
             raise HTTPException(status_code=503, detail="Demo policy is not configured.") from None
 
     started = time.perf_counter()
@@ -41,7 +53,7 @@ async def chat(
             message=request.message,
             user_id=current_user.id,
             policy_id=policy_id,
-            conversation_id=request.conversation_id,
+            conversation_id=conversation_id,
         )
         return ChatResponse(answer=answer, conversation_id=conversation_id)
     except ResourceNotFoundError:

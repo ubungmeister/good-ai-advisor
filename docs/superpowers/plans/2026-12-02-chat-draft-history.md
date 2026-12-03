@@ -40,7 +40,55 @@
 
 ---
 
-### Task 1: Enforce the chat target invariant
+### Task 1: Make API-client tests independent of local configuration
+
+**Files:**
+- Modify: `ui/src/lib/api-client.test.ts`
+
+**Interface:**
+- Tests that exercise a valid session and request set a dummy test-only
+  `VITE_API_URL`; the missing-URL case explicitly overrides it with an empty
+  value. No `.env` file is required.
+
+- [x] **Step 1: Verify the focused baseline fails**
+
+Run from `ui/`:
+
+```powershell
+npm test -- src/lib/api-client.test.ts
+```
+
+Expected: valid-session tests fail early with `ApiError(kind="configuration")`
+because four tests do not set `VITE_API_URL`.
+
+- [x] **Step 2: Add explicit test environment setup**
+
+Set `VITE_API_URL` to `https://api.example` in this test file's `beforeEach`.
+Keep the missing-URL test's explicit empty override and the trailing-slash
+normalization case.
+
+- [x] **Step 3: Run the focused API-client tests**
+
+Run:
+
+```powershell
+npm test -- src/lib/api-client.test.ts
+```
+
+Expected: all nine API-client tests pass without local `.env` configuration.
+
+- [x] **Step 4: Run the full UI suite**
+
+Run:
+
+```powershell
+npm test
+```
+
+Expected: the full UI baseline passes; no production code or dependency
+versions change in this preflight task.
+
+### Task 2: Enforce the chat target invariant
 
 **Files:**
 - Modify: `server/app/schemas/chat.py`
@@ -48,16 +96,17 @@
 - Test: `server/tests/services/test_identity_access.py`
 
 **Interfaces:**
-- `ChatRequest` rejects simultaneous `policy_id` and `conversation_id`.
-- The `/chat` route rejects a missing target outside development. In development, retain the configured server-only `DEV_POLICY_ID` fallback.
+- `ChatRequest` keeps optional fields for the development fallback.
+- The `/chat` route rejects both targets, and requires one outside development. In development, retain the configured server-only `DEV_POLICY_ID` fallback.
 - Existing first-turn and follow-up response shapes do not change.
 
-- [ ] **Step 1: Write request-validation tests**
+- [x] **Step 1: Write request-validation tests**
 
 Add tests proving:
 - `policy_id` alone reaches the service as a first turn.
 - `conversation_id` alone reaches the service as a follow-up.
 - Supplying both identifiers returns 422 and does not invoke the chat service.
+- The 422 response does not echo the submitted message or identifiers.
 - Supplying neither outside development returns 422 and does not invoke the chat service.
 - The existing configured development fallback test continues to pass.
 - A development request with neither target and no valid configured
@@ -65,7 +114,7 @@ Add tests proving:
 - The production no-target test overrides authentication with a valid test user,
   so it exercises request validation rather than failing first at auth.
 
-- [ ] **Step 2: Run the focused backend test and verify RED**
+- [x] **Step 2: Run the focused backend test and verify RED**
 
 Run from `server/`:
 
@@ -76,19 +125,21 @@ Run from `server/`:
 Expected: the both-ID and production no-ID cases fail because the current
 Pydantic model treats both fields as optional and the route forwards them.
 
-- [ ] **Step 3: Add server-side validation**
+- [x] **Step 3: Add server-side validation**
 
-Reject both IDs in `ChatRequest`. In the route, require a target outside
-development while retaining only the existing configured development fallback
-for an omitted target. If that development fallback is missing or invalid,
-return the existing generic 503 configuration response. Never echo IDs.
+Keep `ChatRequest` fields optional for the development fallback, but document
+that the `/chat` route owns target validation. Reject both IDs with a generic
+422 before invoking the service; require one outside development. If neither
+is supplied in development, use only a valid server-configured
+`DEV_POLICY_ID`; if it is missing or invalid, return the generic 503
+configuration response. Never echo the body or IDs in validation errors.
 
-- [ ] **Step 4: Run the focused backend tests**
+- [x] **Step 4: Run the focused backend tests**
 
 Run the same command. Expected: all request-shape, production no-target, and
 development-fallback cases pass.
 
-### Task 2: Add owner-scoped conversation history/detail APIs
+### Task 3: Add owner-scoped conversation history/detail APIs
 
 **Files:**
 - Create: `server/app/schemas/conversation.py`
@@ -166,7 +217,7 @@ Expected: ownership/404 behavior, activity ordering, and migration upgrade
 and downgrade pass. Use `EXPLAIN` on the owner-history and message-detail reads;
 do not add further indexes without query-plan evidence.
 
-### Task 3: Add frontend conversation APIs and account-scoped queries
+### Task 4: Add frontend conversation APIs and account-scoped queries
 
 **Files:**
 - Create: `ui/src/api/conversations.ts`
@@ -215,7 +266,7 @@ npm test -- src/api/conversations.test.ts
 
 Expected: API paths, account-scoped keys, and exact-ID query behavior pass.
 
-### Task 4: Persist only unsent drafts and add the RHF composer
+### Task 5: Persist only unsent drafts and add the RHF composer
 
 **Files:**
 - Create: `ui/src/store/chat/chat-draft-store.ts`
@@ -276,7 +327,7 @@ storage; account-scoped query keys remain mandatory.
 
 Run the same command. Expected: draft restoration and account isolation pass.
 
-### Task 5: Route saved chats and compose the chat page
+### Task 6: Route saved chats and compose the chat page
 
 **Files:**
 - Modify: `ui/src/app/router.tsx`
@@ -352,7 +403,7 @@ npm test -- src/app/App.test.tsx
 Expected: route, history, draft, account-boundary, and request-shape tests
 pass.
 
-### Task 6: Update documentation and verify the feature
+### Task 7: Update documentation and verify the feature
 
 **Files:**
 - Modify: `README.md`
@@ -381,8 +432,13 @@ npm run build
 From `server/`:
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest
+.\.venv\Scripts\python.exe -m pytest tests app
 ```
+
+Use the maintained `tests/` and `app/` suites explicitly. Running bare
+`pytest` from `server/` also collects CLI utilities named `scripts/test_*.py`
+and currently fails collection because those scripts import from the server
+root.
 
 From the repository root:
 

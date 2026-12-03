@@ -112,7 +112,8 @@ the same unavailable state and never fall back to another conversation.
   identifiers; require one outside development; preserve the existing
   configured, development-only `DEV_POLICY_ID` fallback when neither is
   supplied. If that fallback is missing or malformed, fail closed instead of
-  creating an unbound conversation.
+  creating an unbound conversation. Validate at the route boundary so the
+  response does not echo the submitted message or IDs.
 - History order is latest message activity first, falling back to conversation
   creation time for an empty conversation, with a stable UUID tie-break. Add
   indexes for owner-filtered history and chronological message reads; no new
