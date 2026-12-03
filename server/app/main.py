@@ -30,11 +30,15 @@ def _initialize_backend(app: FastAPI) -> None:
         print("Importing policies API route.", flush=True)
         from app.api.policies import router as policies_router
         print("Imported policies API route.", flush=True)
+        print("Importing conversations API route.", flush=True)
+        from app.api.conversations import router as conversations_router
+        print("Imported conversations API route.", flush=True)
         print("Importing users API route.", flush=True)
         from app.api.users import router as users_router
         print("Imported users API route.", flush=True)
 
         app.include_router(chat_router)
+        app.include_router(conversations_router)
         app.include_router(users_router)
         app.include_router(policies_router)
         app.include_router(llm_router)

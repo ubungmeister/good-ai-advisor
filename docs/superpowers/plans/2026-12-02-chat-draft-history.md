@@ -160,14 +160,14 @@ development-fallback cases pass.
 - Message fields: UUID `id`, `role`, `content`, and `created_at`.
 - Missing and foreign conversation IDs both return 404 without revealing ownership.
 
-- [ ] **Step 1: Write API/service tests**
+- [x] **Step 1: Write API/service tests**
 
 Cover authenticated list scoping, detail message ordering, policy summary,
 missing/foreign 404 equivalence, and verify that a client-supplied `user_id`
 cannot change the authenticated owner. Add service/repository coverage for
 activity ordering and empty-conversation fallback to `created_at`.
 
-- [ ] **Step 2: Run focused backend tests and verify RED**
+- [x] **Step 2: Run focused backend tests and verify RED**
 
 Run:
 
@@ -178,21 +178,21 @@ Run:
 Expected: the new conversation routes/schemas and activity-ordering behavior
 are not implemented yet.
 
-- [ ] **Step 3: Implement summary/detail schemas and routes**
+- [x] **Step 3: Implement summary/detail schemas and routes**
 
 Use the existing `ConversationService.get_user_conversations` and
 `get_messages` ownership boundary. Translate inaccessible/missing records to
 one generic 404. Register the router in `server/app/main.py`; do not add a
 create-conversation endpoint because the existing first POST creates it.
 
-- [ ] **Step 4: Track and order latest activity**
+- [x] **Step 4: Track and order latest activity**
 
 Derive `last_activity_at` from the maximum message `created_at`, falling back to
 the conversation's `created_at` when it has no messages. Order descending by
 that value, then by conversation UUID for stable ties. Keep message detail
 ordered by `created_at` and message UUID; do not change message commit behavior.
 
-- [ ] **Step 5: Add narrowly scoped indexes**
+- [x] **Step 5: Add narrowly scoped indexes**
 
 From `server/`, create the revision with
 `.\.venv\Scripts\python.exe -m alembic revision -m "add chat history indexes"`.
@@ -216,6 +216,11 @@ Run from `server/` using a local disposable database:
 Expected: ownership/404 behavior, activity ordering, and migration upgrade
 and downgrade pass. Use `EXPLAIN` on the owner-history and message-detail reads;
 do not add further indexes without query-plan evidence.
+
+PostgreSQL upgrade/downgrade and EXPLAIN remain pending until `DATABASE_URL`
+points to a local disposable PostgreSQL database. The configured URL currently
+targets a remote Supabase pooler; it was not used. Alembic DDL was compiled
+offline for PostgreSQL, and the migration was exercised on disposable SQLite.
 
 ### Task 4: Add frontend conversation APIs and account-scoped queries
 

@@ -1,10 +1,13 @@
 import uuid
 from collections.abc import Sequence
+from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models.conversation import Conversation
+from app.models.message import Message
+from app.models.policy import Policy
 
 
 class ConversationRepository:
@@ -47,14 +50,38 @@ class ConversationRepository:
         *,
         db: Session,
         user_id: uuid.UUID,
-    ) -> Sequence[Conversation]:
-
-        return db.scalars(
-            select(Conversation)
+    ) -> Sequence[tuple[Conversation, datetime, str | None]]:
+        last_activity_at = func.coalesce(
+            func.max(Message.created_at),
+            Conversation.created_at,
+        ).label("last_activity_at")
+        rows = db.execute(
+            select(
+                Conversation,
+                last_activity_at,
+                Policy.policy_number,
+            )
+            .outerjoin(
+                Message,
+                Message.conversation_id == Conversation.id,
+            )
+            .outerjoin(
+                Policy,
+                Policy.id == Conversation.policy_id,
+            )
             .where(
                 Conversation.user_id == user_id,
             )
+            .group_by(
+                Conversation.id,
+                Policy.policy_number,
+            )
             .order_by(
-                Conversation.created_at.desc(),
+                last_activity_at.desc(),
+                Conversation.id.desc(),
             )
         ).all()
+        return [
+            (conversation, activity_at, policy_number)
+            for conversation, activity_at, policy_number in rows
+        ]

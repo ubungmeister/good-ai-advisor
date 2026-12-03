@@ -43,6 +43,7 @@ class MessageRepository:
             )
             .order_by(
                 Message.created_at.asc(),
+                Message.id.asc(),
             )
         ).all()
 
