@@ -239,13 +239,13 @@ offline for PostgreSQL, and the migration was exercised on disposable SQLite.
 - Query keys include the authenticated Supabase user ID; detail keys also include the exact UUID.
 - API functions use `apiRequest`; no user ID is sent in the URL or body.
 
-- [ ] **Step 1: Write API transport tests**
+- [x] **Step 1: Write API transport tests**
 
 Verify the exact GET paths, abort-signal forwarding, bearer transport through
 the shared API client, and safe handling of 404/network errors. Do not capture
 or assert on a real access token.
 
-- [ ] **Step 2: Run the focused API test and verify RED**
+- [x] **Step 2: Run the focused API test and verify RED**
 
 Run from `ui/`:
 
@@ -255,13 +255,13 @@ npm test -- src/api/conversations.test.ts
 
 Expected: the conversation API module is missing.
 
-- [ ] **Step 3: Implement typed conversation reads and query hooks**
+- [x] **Step 3: Implement typed conversation reads and query hooks**
 
 Use the response shapes from Task 2. Enable reads only after the current
 application user is verified; disable automatic query retry for auth/404
 errors.
 
-- [ ] **Step 4: Run focused API and hook tests**
+- [x] **Step 4: Run focused API and hook tests**
 
 Run:
 
