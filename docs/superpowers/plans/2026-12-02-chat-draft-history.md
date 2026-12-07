@@ -285,6 +285,7 @@ Expected: API paths, account-scoped keys, and exact-ID query behavior pass.
 - Create: `ui/src/lib/chat-account-boundary.ts`
 - Test: `ui/src/store/chat/chat-draft-store.test.ts`
 - Test: `ui/src/forms/chat/ChatForm.test.tsx`
+- Modify: `ui/src/pages/auth/LoginPage.test.tsx` for auth-boundary integration
 
 **Interfaces:**
 - Draft slot: `"new"` or a saved conversation UUID.
@@ -297,7 +298,7 @@ Expected: API paths, account-scoped keys, and exact-ID query behavior pass.
   React Query query/mutation caches at logout/account boundaries; ordinary
   route navigation does not clear the app-wide cache.
 
-- [ ] **Step 1: Write storage and form tests**
+- [x] **Step 1: Write storage and form tests**
 
 Cover restore after unmount/remount, same-tab storage, per-account/per-slot
 isolation, selected-policy restoration, clearing on logout/account switch, and
@@ -305,7 +306,7 @@ storage-unavailable behavior (typing remains in the mounted form and the UI
 warns that it will not survive navigation). Verify RHF submission trims the
 message and does not submit an empty draft.
 
-- [ ] **Step 2: Run focused tests and verify RED**
+- [x] **Step 2: Run focused tests and verify RED**
 
 Run from `ui/`:
 
@@ -315,22 +316,25 @@ npm test -- src/store/chat/chat-draft-store.test.ts src/forms/chat/ChatForm.test
 
 Expected: the draft store and chat form are not implemented.
 
-- [ ] **Step 3: Implement the draft store and form adapter**
+- [x] **Step 3: Implement the draft store and form adapter**
 
 Persist only the account/slot draft map using `sessionStorage`. Do not persist
 conversation messages, assistant answers, auth state, or tokens. Validate a
 restored `policyId` against the latest owned-policy response before sending.
 
-- [ ] **Step 4: Wire auth-boundary cleanup**
+- [x] **Step 4: Wire auth-boundary cleanup**
 
 Clear the affected account's draft on explicit logout or account change. Do not
 clear a same-account draft merely because auth is checking or temporarily
 expired. Cancel requests and clear query/mutation caches separately from draft
 storage; account-scoped query keys remain mandatory.
 
-- [ ] **Step 5: Run focused draft/form tests**
+- [x] **Step 5: Run focused draft/form tests**
 
 Run the same command. Expected: draft restoration and account isolation pass.
+
+No browser check was run for this checkpoint: the new form is not yet wired into
+a routed screen; Task 6 owns that visible integration.
 
 ### Task 6: Route saved chats and compose the chat page
 

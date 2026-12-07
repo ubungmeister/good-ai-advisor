@@ -15,11 +15,15 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import type { Session } from "@supabase/supabase-js";
 import type { ReactElement } from "react";
 import { LoginPage } from "./LoginPage";
-import { useAuthStore } from "../../store";
+import { queryClient } from "../../lib/query-client";
+import {
+  getChatAccountGeneration,
+} from "../../lib/chat-account-boundary";
+import { useAuthStore, useChatDraftStore } from "../../store";
 
 const { auth, authListeners } = vi.hoisted(() => {
   const authListeners: Array<(event: string, session: unknown) => void> = [];
@@ -42,7 +46,10 @@ vi.mock("../../lib/supabase", () => ({
   supabase: { auth },
 }));
 
-function makeSession(email: string): Session {
+function makeSession(
+  email: string,
+  userId = "supabase-user-id",
+): Session {
   return {
     access_token: "test-access-token",
     refresh_token: "test-refresh-token",
@@ -50,7 +57,7 @@ function makeSession(email: string): Session {
     expires_in: 3600,
     expires_at: 1_900_000_000,
     user: {
-      id: "supabase-user-id",
+      id: userId,
       app_metadata: { provider: "email", providers: ["email"] },
       user_metadata: {},
       aud: "authenticated",
@@ -67,9 +74,6 @@ function emitAuthEvent(event: string, session: Session | null) {
 }
 
 function renderWithProviders(element: ReactElement) {
-  const queryClient = new QueryClient({
-    defaultOptions: { mutations: { retry: false } },
-  });
   const view = render(
     createElement(
       QueryClientProvider,
@@ -83,6 +87,8 @@ function renderWithProviders(element: ReactElement) {
 describe("Supabase auth architecture", () => {
   beforeEach(() => {
     useAuthStore.setState({ status: "checking", user: null });
+    useChatDraftStore.setState({ drafts: {}, storageAvailable: true });
+    queryClient.clear();
     auth.getSession.mockReset();
     auth.signInWithPassword.mockReset();
     auth.signOut.mockReset();
@@ -90,6 +96,8 @@ describe("Supabase auth architecture", () => {
 
   afterEach(() => {
     cleanup();
+    window.sessionStorage.clear();
+    queryClient.clear();
   });
 
   it("restores an existing session from INITIAL_SESSION", async () => {
@@ -218,14 +226,101 @@ describe("Supabase auth architecture", () => {
       return { error: null };
     });
 
-    renderWithProviders(createElement(LoginPage));
+    const { queryClient: providerClient } = renderWithProviders(
+      createElement(LoginPage),
+    );
+    expect(providerClient).toBe(queryClient);
     emitAuthEvent("INITIAL_SESSION", session);
+    useChatDraftStore.getState().setDraft(session.user.id, "new", {
+      text: "Unsent question",
+      policyId: "owned-policy",
+    });
+    queryClient.setQueryData(
+      ["chat", "conversations", session.user.id],
+      [{ conversation_id: "private-conversation" }],
+    );
+    queryClient.getMutationCache().build(queryClient, {
+      mutationKey: ["chat", "send"],
+      mutationFn: async () => undefined,
+    });
+    const generationBeforeLogout = getChatAccountGeneration();
     fireEvent.click(
       await screen.findByRole("button", { name: "Sign out" }),
     );
 
     expect(await screen.findByLabelText("Email")).toBeTruthy();
     expect(useAuthStore.getState().status).toBe("unauthenticated");
+    expect(
+      useChatDraftStore.getState().getDraft(session.user.id, "new"),
+    ).toBeUndefined();
+    expect(queryClient.getQueryCache().getAll()).toHaveLength(0);
+    expect(queryClient.getMutationCache().getAll()).toHaveLength(0);
+    expect(getChatAccountGeneration()).toBeGreaterThan(generationBeforeLogout);
+  });
+
+  it("preserves a same-account draft through temporary auth loss but clears it on account switch", async () => {
+    const firstAccount = makeSession(
+      "first@example.com",
+      "supabase-user-first",
+    );
+    const secondAccount = makeSession(
+      "second@example.com",
+      "supabase-user-second",
+    );
+    emitAuthEvent("INITIAL_SESSION", firstAccount);
+    useChatDraftStore.getState().setDraft(firstAccount.user.id, "new", {
+      text: "First account draft",
+    });
+    useChatDraftStore.getState().setDraft(secondAccount.user.id, "new", {
+      text: "Second account draft",
+    });
+
+    emitAuthEvent("SIGNED_OUT", null);
+    expect(
+      useChatDraftStore.getState().getDraft(firstAccount.user.id, "new"),
+    ).toEqual({ text: "First account draft" });
+
+    emitAuthEvent("SIGNED_IN", firstAccount);
+    expect(
+      useChatDraftStore.getState().getDraft(firstAccount.user.id, "new"),
+    ).toEqual({ text: "First account draft" });
+
+    queryClient.setQueryData(
+      ["chat", "conversation", firstAccount.user.id, "conversation-id"],
+      { messages: [] },
+    );
+    let querySignal: AbortSignal | undefined;
+    const pendingQuery = queryClient.fetchQuery({
+      queryKey: [
+        "chat",
+        "conversation",
+        firstAccount.user.id,
+        "pending-conversation",
+      ],
+      queryFn: ({ signal }) =>
+        new Promise<never>((_resolve, reject) => {
+          querySignal = signal;
+          signal.addEventListener(
+            "abort",
+            () => reject(new DOMException("Request cancelled.", "AbortError")),
+            { once: true },
+          );
+        }),
+    });
+    void pendingQuery.catch(() => undefined);
+    await waitFor(() => expect(querySignal).toBeDefined());
+    const generationBeforeSwitch = getChatAccountGeneration();
+    emitAuthEvent("SIGNED_IN", secondAccount);
+
+    expect(
+      useChatDraftStore.getState().getDraft(firstAccount.user.id, "new"),
+    ).toBeUndefined();
+    expect(
+      useChatDraftStore.getState().getDraft(secondAccount.user.id, "new"),
+    ).toEqual({ text: "Second account draft" });
+    expect(querySignal?.aborted).toBe(true);
+    expect(queryClient.getQueryCache().getAll()).toHaveLength(0);
+    expect(getChatAccountGeneration()).toBeGreaterThan(generationBeforeSwitch);
   });
 
   it("provides a link from the signed-out page back to chat", async () => {
