@@ -1,0 +1,4 @@
+-r requirements-base.txt
+pytest>=8.0,<9.0
+httpx>=0.27,<1.0
+packaging>=24.0

@@ -130,7 +130,7 @@ The backend validates Supabase ES256 bearer tokens outside development and resol
 
 The assistant also applies separate **AI-safety controls**: critical-situation routing, source-grounding validation, controlled retries, and safe fallback responses. These are **not substitutes for** authentication, authorization, privacy controls, or security testing. Runtime diagnostics avoid printing message content and other sensitive response data; deployment access-log configuration remains a separate concern.
 
-Future security work includes real authentication, threat modeling, prompt-injection tests, privacy and retention policies, and broader operational monitoring. This repository should be used with **synthetic data only**.
+Future security work includes deployed authentication verification, threat modeling, prompt-injection tests, privacy and retention policies, and broader operational monitoring. This repository should be used with **synthetic data only**.
 
 ## Data model
 
@@ -146,7 +146,7 @@ The PostgreSQL schema models users, insured people, policies, coverages, selecte
 - **Backend:** Python, FastAPI, SQLAlchemy, Alembic, Pydantic
 - **Data and retrieval:** PostgreSQL, pgvector, `pg_trgm`, multilingual E5, Stanza, CrossEncoder
 - **LLM providers:** Groq or Gemini (configurable)
-- **Testing and infrastructure:** pytest, Docker Compose
+- **Testing and infrastructure:** pytest, Vitest, GitHub Actions, Docker Compose
 
 ## Repository layout
 
@@ -166,22 +166,22 @@ good-ai-advisor/
 
 ## Run locally
 
-**Prerequisites:** Python 3.11+, Node.js 20+, Docker Desktop and a configured Groq or Gemini API key.
+**Prerequisites:** Python 3.12 (see `server/.python-version`), Node.js 24.15+ (see `ui/.nvmrc`), Docker and a configured Groq or Gemini API key.
 
 1. Start PostgreSQL from the repository root:
 
-   ```powershell
+   ```bash
    docker compose up -d
    ```
 
 2. Configure the API from `server`:
 
-   ```powershell
+   ```bash
    cd server
-   Copy-Item .env.example .env
+   cp .env.example .env  # PowerShell: Copy-Item .env.example .env
    python -m venv .venv
-   .\.venv\Scripts\Activate.ps1
-   pip install -r requirements-dev.txt
+   source .venv/bin/activate  # PowerShell: .\.venv\Scripts\Activate.ps1
+   python -m pip install -r requirements-dev.txt
    alembic upgrade head
    python -m scripts.seed_dev
    ```
@@ -190,7 +190,7 @@ good-ai-advisor/
 
 3. Prepare and index the insurance documents:
 
-   ```powershell
+   ```bash
    python -m scripts.validate_chunking
    python -m scripts.ingest_vpp_cp_2021
    python -m scripts.check_demo_setup
@@ -200,7 +200,7 @@ good-ai-advisor/
 
 4. Start the backend:
 
-   ```powershell
+   ```bash
    uvicorn app.main:app --reload
    ```
 
@@ -208,28 +208,49 @@ good-ai-advisor/
 
 5. Start the frontend from the repository root in a separate terminal:
 
-   ```powershell
+   ```bash
    cd ui
-   Copy-Item .env.example .env
-   npm install
+   cp .env.example .env  # PowerShell: Copy-Item .env.example .env
+   npm ci
    npm run dev
    ```
 
    Open `http://localhost:5173` and start a new conversation. A synthetic development policy is used; the UI does **not** select a user identity.
 
-**Run tests** from `server`:
+**Run tests**
 
-```powershell
-python -m pytest tests app/services/test
+Frontend, from `ui`:
+
+```bash
+npm ci
+npm test
+npm run lint
+npm run build
 ```
 
-The seeded database integration test requires a properly initialized local database. For a reproducibility check, test migrations, seed data and ingestion on a fresh demo database, not only on an already populated one.
+Backend unit tests, from `server`:
+
+```bash
+python -m pytest -m "not integration"
+python -m scripts.run_ai_eval --check
+```
+
+GitHub Actions runs those frontend checks and backend unit tests without real
+Supabase, LLM or database secrets. The seeded database integration test is
+separate because it requires a properly initialized local database with
+ingested embeddings:
+
+```bash
+python -m pytest -m integration
+```
+
+For a reproducibility check, test migrations, seed data and ingestion on a fresh demo database, not only on an already populated one.
 
 ## Current limitations and planned improvements
 
 - Deployed Supabase auth configuration and full live authentication/API verification are still pending, along with broader deployment hardening.
 - Retrieval evaluation uses a small, article-labelled dataset; independent label review and end-to-end answer-quality evaluation are still needed.
-- A hosted demo, automated CI and broader integration/security tests remain future work.
+- A hosted demo and broader integration/security tests remain future work. CI currently covers frontend checks and backend unit tests, not the seeded database integration path or live LLM evaluation.
 
 This project prioritizes **traceable evidence, explicit backend decisions and honest uncertainty** over producing a confident answer for every question.
 

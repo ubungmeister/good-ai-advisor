@@ -24,6 +24,8 @@ from app.models.product_version import ProductVersion
 from app.repositories.document_chunk_repository import DocumentChunkRepository
 from app.services.retrieval_service import RetrievalService
 
+pytestmark = pytest.mark.integration
+
 POLICY_NUMBER = "TI-2026-0001"
 QUERY = "baggage coverage exclusions"
 
