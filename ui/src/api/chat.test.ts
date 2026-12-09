@@ -103,4 +103,31 @@ describe("sendMessage", () => {
       conversation_id: "conversation-1",
     });
   });
+
+  it("forwards an abort signal without changing the chat request body", async () => {
+    const controller = new AbortController();
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: vi.fn().mockResolvedValue({
+        answer: "Your policy covers baggage loss.",
+        conversation_id: "conversation-1",
+      }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await sendMessage(
+      { message: "What happens if my bag is lost?", policy_id: "policy-1" },
+      controller.signal,
+    );
+
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("https://api.example/chat");
+    expect(init.method).toBe("POST");
+    expect(init.signal).toBe(controller.signal);
+    expect(JSON.parse(String(init.body))).toEqual({
+      message: "What happens if my bag is lost?",
+      policy_id: "policy-1",
+    });
+  });
 });

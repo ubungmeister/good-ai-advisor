@@ -1,8 +1,15 @@
 import type { RouteObject } from "react-router-dom";
-import { ChatPage, LoginPage, NotFoundPage } from "../pages";
+import {
+  ChatPage,
+  ChatRootRedirect,
+  LoginPage,
+  NotFoundPage,
+} from "../pages";
 
 export const appRoutes: RouteObject[] = [
-  { path: "/", element: <ChatPage /> },
+  { path: "/", element: <ChatRootRedirect /> },
+  { path: "/chat/new", element: <ChatPage /> },
+  { path: "/chat/:conversationId", element: <ChatPage /> },
   { path: "/login", element: <LoginPage /> },
   { path: "*", element: <NotFoundPage /> },
 ];

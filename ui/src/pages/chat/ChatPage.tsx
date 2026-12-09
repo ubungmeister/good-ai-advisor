@@ -1,120 +1,133 @@
-import { useState } from "react";
-import { Link } from "react-router-dom";
-import { sendMessage, type ChatRequest } from "../../api";
-import { useCurrentUser, usePolicies } from "../../hooks";
+import {
+  Link,
+  Navigate,
+  useNavigate,
+  useParams,
+} from "react-router-dom";
+
+import { type ChatRequest } from "../../api";
+import {
+  ChatForm,
+  type ChatFormSubmission,
+  type ChatFormSubmissionOutcome,
+} from "../../forms";
+import {
+  useConversation,
+  useConversations,
+  useCurrentUser,
+  usePolicies,
+  useSendChatMessage,
+} from "../../hooks";
 import { ApiError } from "../../lib/api-client";
-import { useAuthStore } from "../../store";
+import { useAuthStore, useChatDraftStore } from "../../store";
+import { ChatHistory } from "./ChatHistory";
+import { ChatTranscript } from "./ChatTranscript";
 
-type ChatMessage = {
-  role: "user" | "assistant";
-  content: string;
-};
+export function ChatRootRedirect() {
+  const authStatus = useAuthStore((state) => state.status);
+  const supabaseUserId = useAuthStore((state) => state.user?.id);
+  const currentUser = useCurrentUser();
+  const conversations = useConversations();
+  const newChatDraft = supabaseUserId
+    ? useChatDraftStore.getState().getDraft(supabaseUserId, "new")
+    : undefined;
 
-type PolicySelection = {
-  userId: string;
-  policyId: string;
-};
-
-function getChatErrorMessage(error: unknown, isFirstTurn: boolean): string {
-  let message: string;
-  let mayHaveBeenPersisted = false;
-
-  if (error instanceof ApiError) {
-    if (error.kind === "unauthenticated" || error.status === 401) {
-      return "Please sign in again to continue.";
-    }
-
-    if (error.status === 404) {
-      return "The selected policy or conversation is unavailable.";
-    }
-
-    if (error.status === 503) {
-      message = "The assistant is temporarily unavailable.";
-      mayHaveBeenPersisted = true;
-    } else if (error.kind === "configuration") {
-      message = "The chat service is not configured.";
-    } else if (error.kind === "session") {
-      message = "Your sign-in session could not be verified.";
-    } else if (
-      error.kind === "network" ||
-      error.kind === "invalid-response"
-    ) {
-      message = "Could not contact the assistant.";
-      mayHaveBeenPersisted = true;
-    } else if (
-      error.kind === "http" &&
-      error.status !== undefined &&
-      error.status >= 500
-    ) {
-      message = "The assistant is temporarily unavailable.";
-      mayHaveBeenPersisted = true;
-    } else {
-      message = "Could not contact the assistant.";
-    }
-  } else {
-    message = "Could not contact the assistant.";
-    mayHaveBeenPersisted = true;
+  if (authStatus === "checking") {
+    return <p role="status">Checking sign-in...</p>;
   }
 
-  if (mayHaveBeenPersisted) {
-    const persistenceWarning = isFirstTurn
-      ? "Your message may already have been saved; sending again could create a second conversation."
-      : "Your message may already have been saved; sending again could duplicate it in this conversation.";
-    return `${message} ${persistenceWarning} Check before sending again.`;
+  if (
+    authStatus === "authenticated" &&
+    supabaseUserId &&
+    newChatDraft
+  ) {
+    return <Navigate to="/chat/new" replace />;
   }
 
-  return message;
+  if (authStatus === "authenticated" && currentUser.isPending) {
+    return <p role="status">Verifying application account...</p>;
+  }
+
+  if (
+    authStatus === "authenticated" &&
+    currentUser.isSuccess &&
+    conversations.isPending
+  ) {
+    return <p role="status">Loading conversation history...</p>;
+  }
+
+  if (
+    authStatus === "authenticated" &&
+    currentUser.isSuccess &&
+    conversations.isSuccess &&
+    conversations.data[0]
+  ) {
+    return (
+      <Navigate
+        to={`/chat/${conversations.data[0].conversation_id}`}
+        replace
+      />
+    );
+  }
+
+  return <Navigate to="/chat/new" replace />;
 }
 
 export function ChatPage() {
-  const authUserId = useAuthStore((state) => state.user?.id);
-  return <ChatPageContent key={authUserId ?? "signed-out"} />;
+  const { conversationId } = useParams();
+  const supabaseUserId = useAuthStore((state) => state.user?.id);
+  const slot = conversationId ?? "new";
+
+  return (
+    <ChatPageContent
+      key={JSON.stringify([supabaseUserId ?? null, slot])}
+      conversationId={conversationId ?? null}
+    />
+  );
 }
 
-function ChatPageContent() {
-  const [message, setMessage] = useState("");
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [conversationId, setConversationId] =
-    useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-  const [policySelection, setPolicySelection] =
-    useState<PolicySelection | null>(null);
+function ChatPageContent({
+  conversationId,
+}: {
+  conversationId: string | null;
+}) {
+  const navigate = useNavigate();
   const authStatus = useAuthStore((state) => state.status);
   const user = useAuthStore((state) => state.user);
-  const authUserId = useAuthStore((state) => state.user?.id);
-  const applicationUser = useCurrentUser();
+  const supabaseUserId = useAuthStore((state) => state.user?.id);
+  const currentUser = useCurrentUser();
   const policyQuery = usePolicies();
+  const conversations = useConversations();
+  const conversationQuery = useConversation(conversationId ?? "");
+  const chatSend = useSendChatMessage();
+  const accountLabel =
+    authStatus === "authenticated" ? (user?.email ?? "Account") : "Sign in";
+
   const policies = policyQuery.data ?? [];
-  const requestedPolicyId =
-    policySelection && policySelection.userId === authUserId
-      ? policySelection.policyId
-      : "";
-  const selectedPolicyId =
-    policies.length === 1
-      ? policies[0].id
-      : policies.some((policy) => policy.id === requestedPolicyId)
-        ? requestedPolicyId
-        : "";
-  const selectedPolicy = policies.find(
-    (policy) => policy.id === selectedPolicyId,
-  );
+  const conversation = conversationId ? conversationQuery.data : undefined;
+  const isSavedConversation = conversationId !== null;
+  const boundPolicyNumber =
+    conversation?.policy_number ??
+    policies.find((policy) => policy.id === conversation?.policy_id)
+      ?.policy_number;
+
   const canSendMessage =
     authStatus === "authenticated" &&
-    applicationUser.isSuccess &&
-    policyQuery.isSuccess &&
-    Boolean(selectedPolicy) &&
-    !loading;
+    currentUser.isSuccess &&
+    (isSavedConversation
+      ? conversationQuery.isSuccess
+      : policyQuery.isSuccess) &&
+    !chatSend.isPending;
 
   const applicationUserError =
-    applicationUser.error instanceof ApiError &&
-    (applicationUser.error.kind === "unauthenticated" ||
-      (applicationUser.error.kind === "http" &&
-        applicationUser.error.status === 401))
+    currentUser.error instanceof ApiError &&
+    (currentUser.error.kind === "unauthenticated" ||
+      (currentUser.error.kind === "http" &&
+        currentUser.error.status === 401))
       ? "Please sign in again to verify your application account."
-      : applicationUser.error instanceof ApiError &&
-          applicationUser.error.kind === "http" &&
-          applicationUser.error.status === 503
+      : currentUser.error instanceof ApiError &&
+          currentUser.error.kind === "http" &&
+          currentUser.error.status === 503
         ? "The application account service is temporarily unavailable."
         : "Unable to verify your application account.";
 
@@ -129,57 +142,49 @@ function ChatPageContent() {
         ? "Your policies are temporarily unavailable."
         : "Unable to load your policies.";
 
-  const handleSend = async () => {
-    const currentMessage = message.trim();
-
+  const handleSend = async (
+    submission: ChatFormSubmission,
+  ): Promise<ChatFormSubmissionOutcome> => {
     if (
-      !currentMessage ||
-      !canSendMessage ||
-      (!conversationId && !selectedPolicyId)
+      authStatus !== "authenticated" ||
+      !supabaseUserId ||
+      !currentUser.isSuccess
     ) {
-      return;
+      return "stale";
     }
 
-    const request: ChatRequest = conversationId
-      ? { message: currentMessage, conversation_id: conversationId }
-      : { message: currentMessage, policy_id: selectedPolicyId };
-
-    setMessages((previous) => [
-      ...previous,
-      { role: "user", content: currentMessage },
-    ]);
-    setMessage("");
-    setLoading(true);
-    setError("");
-
-    try {
-      const response = await sendMessage(request);
-
-      if (!conversationId && authUserId) {
-        setPolicySelection({
-          userId: authUserId,
-          policyId: selectedPolicyId,
-        });
+    let request: ChatRequest;
+    if (conversationId) {
+      if (!conversationQuery.isSuccess) {
+        return "stale";
       }
-      setConversationId(response.conversation_id);
-
-      setMessages((previous) => [
-        ...previous,
-        { role: "assistant", content: response.answer },
-      ]);
-    } catch (error) {
-      setError(getChatErrorMessage(error, conversationId === null));
-    } finally {
-      setLoading(false);
+      request = {
+        message: submission.message,
+        conversation_id: conversationId,
+      };
+    } else {
+      if (!policyQuery.isSuccess || !submission.policyId) {
+        return "stale";
+      }
+      request = {
+        message: submission.message,
+        policy_id: submission.policyId,
+      };
     }
+
+    const result = await chatSend.send(request);
+    if (result.kind === "sent" && !conversationId) {
+      navigate(`/chat/${result.response.conversation_id}`);
+    }
+    return result.kind;
   };
 
-  const startNewConversation = () => {
-    setMessages([]);
-    setConversationId(null);
-    setMessage("");
-    setError("");
-  };
+  const conversationLoadError =
+    conversationQuery.error instanceof ApiError &&
+    (conversationQuery.error.status === 404 ||
+      conversationQuery.error.status === 422)
+      ? "This conversation is unavailable."
+      : "Unable to load this conversation.";
 
   return (
     <main>
@@ -188,42 +193,44 @@ function ChatPageContent() {
         <nav aria-label="Account">
           {authStatus === "checking" ? (
             <span>Checking sign-in...</span>
+          ) : chatSend.isPending ? (
+            <span aria-disabled="true">{accountLabel}</span>
           ) : (
-            <Link to="/login">
-              {authStatus === "authenticated"
-                ? (user?.email ?? "Account")
-                : "Sign in"}
-            </Link>
+            <Link to="/login">{accountLabel}</Link>
           )}
         </nav>
       </header>
 
       {authStatus === "authenticated" && (
         <section aria-label="Application account" aria-live="polite">
-          {applicationUser.isPending ? (
+          {currentUser.isPending ? (
             <p role="status">Verifying application account...</p>
-          ) : applicationUser.isSuccess ? (
+          ) : currentUser.isSuccess ? (
             <p role="status">
-              Application account: {applicationUser.data.email}
+              Application account: {currentUser.data.email}
             </p>
-          ) : applicationUser.isError ? (
+          ) : currentUser.isError ? (
             <>
               <p role="alert">{applicationUserError}</p>
               <button
                 type="button"
-                disabled={applicationUser.isFetching}
-                onClick={() => void applicationUser.refetch()}
+                disabled={currentUser.isFetching}
+                onClick={() => void currentUser.refetch()}
               >
-                {applicationUser.isFetching ? "Retrying..." : "Retry API check"}
+                {currentUser.isFetching ? "Retrying..." : "Retry API check"}
               </button>
             </>
           ) : null}
         </section>
       )}
 
-      {authStatus === "authenticated" && applicationUser.isSuccess && (
+      {authStatus === "authenticated" && currentUser.isSuccess && (
         <section aria-label="Policies" aria-live="polite">
-          {policyQuery.isPending ? (
+          {isSavedConversation ? (
+            boundPolicyNumber ? (
+              <p role="status">Selected policy: {boundPolicyNumber}</p>
+            ) : null
+          ) : policyQuery.isPending ? (
             <p role="status">Loading your policies...</p>
           ) : policyQuery.isError ? (
             <>
@@ -244,81 +251,53 @@ function ChatPageContent() {
             <p role="status">
               Selected policy: {policies[0].policy_number}
             </p>
-          ) : policyQuery.isSuccess && policies.length > 1 ? (
-            <>
-              <label htmlFor="policy-select">Policy</label>
-              <select
-                id="policy-select"
-                value={selectedPolicyId}
-                disabled={loading || Boolean(conversationId)}
-                onChange={(event) => {
-                  if (authUserId) {
-                    setPolicySelection({
-                      userId: authUserId,
-                      policyId: event.target.value,
-                    });
-                  }
-                }}
-              >
-                <option value="">Select a policy</option>
-                {policies.map((policy) => (
-                  <option key={policy.id} value={policy.id}>
-                    {policy.policy_number} — {policy.policy_status} (
-                    {policy.start_date} to {policy.end_date})
-                  </option>
-                ))}
-              </select>
-              {selectedPolicy ? (
-                <p role="status">
-                  Selected policy: {selectedPolicy.policy_number}
-                </p>
-              ) : (
-                <p role="status">Select a policy before starting chat.</p>
-              )}
-            </>
           ) : null}
         </section>
       )}
+
       {authStatus !== "authenticated" && (
         <p role="status">Sign in to load your policies before chatting.</p>
       )}
 
-      <button onClick={startNewConversation} disabled={loading}>
-        New conversation
-      </button>
+      {isSavedConversation && conversationQuery.isPending && (
+        <p role="status">Loading conversation...</p>
+      )}
+      {isSavedConversation && conversationQuery.isError && (
+        <p role="alert">{conversationLoadError}</p>
+      )}
+      {isSavedConversation && conversationQuery.isSuccess && (
+        <ChatTranscript messages={conversationQuery.data.messages} />
+      )}
+      {!isSavedConversation && (
+        <p role="status">Start a new chat about your insurance.</p>
+      )}
 
-      <section aria-live="polite">
-        {messages.map((item, index) => (
-          <div key={index}>
-            <strong>
-              {item.role === "user" ? "You" : "Assistant"}
-            </strong>
-            <p>{item.content}</p>
-          </div>
-        ))}
+      {chatSend.isPending && <p role="status">Thinking...</p>}
+      {chatSend.errorMessage && <p role="alert">{chatSend.errorMessage}</p>}
 
-        {loading && <p>Thinking...</p>}
-      </section>
-
-      {error && <p role="alert">{error}</p>}
-
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          void handleSend();
-        }}
-      >
-        <input
-          value={message}
-          onChange={(event) => setMessage(event.target.value)}
-          placeholder="Ask about your insurance..."
-          disabled={!canSendMessage}
+      {authStatus === "authenticated" && currentUser.isSuccess && (
+        <ChatHistory
+          conversations={conversations.data ?? []}
+          activeConversationId={conversationId ?? undefined}
+          isLoading={conversations.isPending}
+          isError={conversations.isError}
+          disabled={chatSend.isPending}
+          onNewChat={() => navigate("/chat/new")}
+          onOpen={(id) => navigate(`/chat/${id}`)}
         />
+      )}
 
-        <button type="submit" disabled={!canSendMessage || !message.trim()}>
-          Send
-        </button>
-      </form>
+      {!isSavedConversation ||
+      (conversationQuery.isSuccess && authStatus === "authenticated") ? (
+        <ChatForm
+          userId={supabaseUserId ?? null}
+          slot={conversationId ?? "new"}
+          policies={policies}
+          policiesReady={policyQuery.isSuccess}
+          disabled={!canSendMessage}
+          onSubmit={handleSend}
+        />
+      ) : null}
     </main>
   );
 }

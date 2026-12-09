@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 
 import { type ApiPolicy } from "../../api";
@@ -9,13 +9,24 @@ export interface ChatFormSubmission {
   policyId?: string;
 }
 
+export type ChatFormSubmissionOutcome =
+  | "sent"
+  | "offline"
+  | "failed"
+  | "stale";
+
 export interface ChatFormProps {
   userId: string | null;
   slot: ChatDraftSlot;
   policies: ApiPolicy[];
   policiesReady: boolean;
   disabled?: boolean;
-  onSubmit: (submission: ChatFormSubmission) => void | Promise<void>;
+  onSubmit: (
+    submission: ChatFormSubmission,
+  ) =>
+    | void
+    | ChatFormSubmissionOutcome
+    | Promise<void | ChatFormSubmissionOutcome>;
 }
 
 interface ChatFormFields {
@@ -59,6 +70,7 @@ function ChatFormFields({
 }: ChatFormProps) {
   const setDraft = useChatDraftStore((state) => state.setDraft);
   const clearDraft = useChatDraftStore((state) => state.clearDraft);
+  const [submissionBlocked, setSubmissionBlocked] = useState(false);
   const storageAvailable = useChatDraftStore(
     (state) => state.storageAvailable,
   );
@@ -70,6 +82,7 @@ function ChatFormFields({
     register,
     handleSubmit,
     getValues,
+    reset,
     setValue,
     formState: { errors, isSubmitting },
   } = useForm<ChatFormFields>({
@@ -88,6 +101,11 @@ function ChatFormFields({
     }
 
     const currentPolicyId = getValues("policyId");
+    if (currentPolicyId && policies.some((policy) => policy.id === currentPolicyId)) {
+      setValue("policyId", currentPolicyId, { shouldValidate: true });
+      return;
+    }
+
     if (currentPolicyId && !policies.some((policy) => policy.id === currentPolicyId)) {
       setValue("policyId", policies.length === 1 ? policies[0].id : "", {
         shouldValidate: true,
@@ -105,6 +123,16 @@ function ChatFormFields({
       return;
     }
 
+    const storedDraft = useChatDraftStore
+      .getState()
+      .getDraft(userId, slot);
+    if (isSubmitting || submissionBlocked) {
+      if (storedDraft) {
+        clearDraft(userId, slot);
+      }
+      return;
+    }
+
     if (
       slot === "new" &&
       policiesReady &&
@@ -118,9 +146,6 @@ function ChatFormFields({
       text: message,
       ...(policyId ? { policyId } : {}),
     };
-    const storedDraft = useChatDraftStore
-      .getState()
-      .getDraft(userId, slot);
 
     if (!currentDraft.text && !currentDraft.policyId) {
       if (storedDraft) {
@@ -143,14 +168,31 @@ function ChatFormFields({
     policies,
     policiesReady,
     policyId,
+    isSubmitting,
     setDraft,
     slot,
+    submissionBlocked,
     userId,
   ]);
 
+  const submitMessage = async (submission: ChatFormSubmission) => {
+    const outcome = await onSubmit(submission);
+    if (outcome === "failed") {
+      setSubmissionBlocked(true);
+      return;
+    }
+
+    if (outcome === "offline" || outcome === "stale") {
+      return;
+    }
+
+    setSubmissionBlocked(false);
+    reset({ message: "", policyId: "" });
+  };
+
   const submitForm = handleSubmit(async (values) => {
     const message = values.message.trim();
-    if (!message) {
+    if (!message || submissionBlocked) {
       return;
     }
 
@@ -162,22 +204,29 @@ function ChatFormFields({
         return;
       }
 
-      await onSubmit({ message, policyId: selectedPolicy.id });
+      await submitMessage({
+        message,
+        policyId: selectedPolicy.id,
+      });
       return;
     }
 
-    await onSubmit({ message });
+    await submitMessage({ message });
   });
 
   const selectedPolicyIsOwned = policies.some(
     (policy) => policy.id === policyId,
   );
-  const submitDisabled =
+  const composerDisabled =
     disabled ||
     isSubmitting ||
-    !message.trim() ||
     (slot === "new" &&
       (!policiesReady || !selectedPolicyIsOwned));
+  const submitDisabled =
+    composerDisabled || !message.trim() || submissionBlocked;
+  const messageRegistration = register("message", {
+    validate: (value) => Boolean(value.trim()) || "Enter a message.",
+  });
 
   return (
     <form
@@ -221,13 +270,14 @@ function ChatFormFields({
       <textarea
         id="chat-message"
         placeholder="Ask about your insurance..."
-        disabled={disabled || isSubmitting}
+        disabled={composerDisabled}
         aria-invalid={Boolean(errors.message)}
         aria-describedby={errors.message ? "chat-message-error" : undefined}
-        {...register("message", {
-          validate: (value) =>
-            Boolean(value.trim()) || "Enter a message.",
-        })}
+        {...messageRegistration}
+        onChange={(event) => {
+          setSubmissionBlocked(false);
+          void messageRegistration.onChange(event);
+        }}
       />
       {errors.message && (
         <p id="chat-message-error" role="alert">

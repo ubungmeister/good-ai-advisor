@@ -13,6 +13,7 @@ import { useChatDraftStore, type ChatDraftSlot } from "../../store";
 import { ChatForm } from "./ChatForm";
 
 const userId = "supabase-user-a";
+const savedConversationId = "9a7f2542-b0ae-4a80-8517-308ad21532f1";
 const policyOne = {
   id: "owned-policy-1",
   policy_number: "TRAVEL-001",
@@ -90,6 +91,41 @@ describe("ChatForm", () => {
       (screen.getByRole("combobox", { name: "Policy" }) as HTMLSelectElement)
         .value,
     ).toBe(policyOne.id);
+  });
+
+  it("restores a saved new-chat policy after owned policies finish loading", async () => {
+    useChatDraftStore.getState().setDraft(userId, "new", {
+      text: "My saved question",
+      policyId: policyOne.id,
+    });
+    const onSubmit = vi.fn();
+    const view = render(
+      <ChatForm
+        userId={userId}
+        slot="new"
+        policies={[]}
+        policiesReady={false}
+        onSubmit={onSubmit}
+      />,
+    );
+
+    view.rerender(
+      <ChatForm
+        userId={userId}
+        slot="new"
+        policies={[policyOne, policyTwo]}
+        policiesReady
+        onSubmit={onSubmit}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(
+        (screen.getByRole("combobox", {
+          name: "Policy",
+        }) as HTMLSelectElement).value,
+      ).toBe(policyOne.id);
+    });
   });
 
   it("shows the new account and slot draft on the first committed render", () => {
@@ -251,6 +287,64 @@ describe("ChatForm", () => {
         message: "What does my policy cover?",
         policyId: policyOne.id,
       });
+    });
+  });
+
+  it("blocks an unchanged failed send, then clears the message after success", async () => {
+    const onSubmit = vi
+      .fn()
+      .mockImplementationOnce(async () => {
+        useChatDraftStore.getState().clearDraft(userId, savedConversationId);
+        return "failed" as const;
+      })
+      .mockResolvedValueOnce("sent" as const);
+    const view = render(
+      <ChatForm
+        userId={userId}
+        slot={savedConversationId}
+        policies={[]}
+        policiesReady
+        onSubmit={onSubmit}
+      />,
+    );
+    const form = screen.getByRole("form", { name: "Chat composer" });
+    const message = screen.getByRole("textbox", { name: "Message" });
+
+    fireEvent.change(message, { target: { value: "A saved follow-up draft" } });
+    fireEvent.submit(form);
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect((message as HTMLTextAreaElement).value).toBe(
+      "A saved follow-up draft",
+    );
+    expect(
+      (screen.getByRole("button", { name: "Send" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+    fireEvent.submit(form);
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+
+    view.rerender(
+      <ChatForm
+        userId={userId}
+        slot={savedConversationId}
+        policies={[policyOne]}
+        policiesReady
+        onSubmit={onSubmit}
+      />,
+    );
+    expect(
+      useChatDraftStore
+        .getState()
+        .getDraft(userId, savedConversationId),
+    ).toBeUndefined();
+
+    fireEvent.change(message, {
+      target: { value: "A manually changed follow-up draft" },
+    });
+    fireEvent.submit(form);
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(2));
+    await waitFor(() => {
+      expect((message as HTMLTextAreaElement).value).toBe("");
     });
   });
 });

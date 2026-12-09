@@ -23,5 +23,6 @@ export function useConversations(): UseQueryResult<
       Boolean(supabaseUserId) &&
       currentUser.isSuccess,
     retry: false,
+    staleTime: 30_000,
   });
 }

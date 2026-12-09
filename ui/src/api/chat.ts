@@ -17,9 +17,13 @@ export interface ChatResponse {
   conversation_id: string;
 }
 
-export function sendMessage(request: ChatRequest): Promise<ChatResponse> {
+export function sendMessage(
+  request: ChatRequest,
+  signal?: AbortSignal,
+): Promise<ChatResponse> {
   return apiRequest<ChatResponse>("/chat", {
     method: "POST",
     body: JSON.stringify(request),
+    signal,
   });
 }

@@ -23,5 +23,6 @@ export function usePolicies(): UseQueryResult<ApiPolicy[], ApiError> {
       Boolean(authUserId) &&
       currentUser.isSuccess,
     retry: false,
+    staleTime: 30_000,
   });
 }

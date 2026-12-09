@@ -344,6 +344,7 @@ a routed screen; Task 6 owns that visible integration.
 - Modify: `ui/src/api/chat.ts`
 - Test: `ui/src/api/chat.test.ts`
 - Create: `ui/src/hooks/chat/use-send-chat-message.ts`
+- Test: `ui/src/hooks/chat/use-send-chat-message.test.tsx`
 - Create: `ui/src/pages/chat/ChatHistory.tsx`
 - Create: `ui/src/pages/chat/ChatTranscript.tsx`
 - Modify: `ui/src/pages/chat/index.ts`
@@ -362,7 +363,7 @@ a routed screen; Task 6 owns that visible integration.
   `retry: false`, and an explicit offline guard; stale account callbacks cannot
   update the new account's cache/UI.
 
-- [ ] **Step 1: Write route and integration tests**
+- [x] **Step 1: Write route and integration tests**
 
 Cover:
 - A draft survives `/` ↔ `/login` and `/chat/new` navigation and same-tab refresh.
@@ -378,7 +379,7 @@ Cover:
 - Offline Send creates no queued mutation or POST.
 - History/new-chat/navigation controls are disabled while a POST is in flight.
 
-- [ ] **Step 2: Run the focused app tests and verify RED**
+- [x] **Step 2: Run the focused app tests and verify RED**
 
 Run from `ui/`:
 
@@ -389,7 +390,7 @@ npm test -- src/app/App.test.tsx
 Expected: saved-chat routes, history reads, and draft restoration are not
 implemented.
 
-- [ ] **Step 3: Implement the route/session composition**
+- [x] **Step 3: Implement the route/session composition**
 
 Replace page-owned transcript/conversation ID state with the route parameter
 and conversation query result. Keep the new-chat draft in the account/slot
@@ -401,7 +402,7 @@ boundaries, and remember that an abort cannot prove the server rolled back.
 Disable internal history/new-chat navigation while a POST is in flight; never
 replay a request on mount.
 
-- [ ] **Step 4: Run focused app tests and verify GREEN**
+- [x] **Step 4: Run focused app tests and verify GREEN**
 
 Run:
 
