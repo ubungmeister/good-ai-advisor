@@ -4,9 +4,11 @@ The React + TypeScript client for Good AI Advisor.
 
 ## Development
 
-```powershell
-Copy-Item .env.example .env
-npm install
+Use Node.js 24.15 or newer; `ui/.nvmrc` pins the major version used by CI.
+
+```bash
+cp .env.example .env  # PowerShell: Copy-Item .env.example .env
+npm ci
 npm run dev
 ```
 
@@ -26,7 +28,8 @@ settings and redeploy so they are included in the frontend build.
 
 Useful commands:
 
-```powershell
+```bash
+npm test
 npm run lint
 npm run build
 ```

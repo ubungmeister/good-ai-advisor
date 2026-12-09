@@ -478,14 +478,22 @@ def test_repeated_unknown_kid_does_not_repeat_jwks_refresh(
 
 
 def test_pyjwt_requirement_excludes_versions_without_unknown_kid_cooldown():
-    requirements = (
-        Path(__file__).resolve().parents[2] / "requirements.txt"
-    ).read_text(encoding="utf-8").splitlines()
+    server_dir = Path(__file__).resolve().parents[2]
+
+    def requirement_lines(path):
+        for line in path.read_text(encoding="utf-8").splitlines():
+            stripped = line.strip()
+            if not stripped or stripped.startswith("#"):
+                continue
+            if stripped.startswith("-r "):
+                yield from requirement_lines(server_dir / stripped[3:].strip())
+            else:
+                yield stripped
+
     pyjwt_requirement = next(
         Requirement(line)
-        for line in requirements
-        if line and not line.lstrip().startswith("#")
-        and Requirement(line).name.lower() == "pyjwt"
+        for line in requirement_lines(server_dir / "requirements.txt")
+        if Requirement(line).name.lower() == "pyjwt"
     )
 
     assert not pyjwt_requirement.specifier.contains("2.13.0")
