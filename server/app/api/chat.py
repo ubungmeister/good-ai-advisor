@@ -25,6 +25,8 @@ async def chat(
     db: Session = Depends(get_db),
     chat_service: ChatService = Depends(get_chat_service),
 ):
+    print(f"[CHAT] USER QUESTION: {request.message}", flush=True)
+
     policy_id = request.policy_id
     conversation_id = request.conversation_id
     if policy_id is not None and conversation_id is not None:
