@@ -288,7 +288,8 @@ function ChatPageContent({
       )}
 
       {!isSavedConversation ||
-      (conversationQuery.isSuccess && authStatus === "authenticated") ? (
+      (conversationQuery.data !== undefined &&
+        authStatus === "authenticated") ? (
         <ChatForm
           userId={supabaseUserId ?? null}
           slot={conversationId ?? "new"}

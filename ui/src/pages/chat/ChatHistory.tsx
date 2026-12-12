@@ -38,7 +38,6 @@ export function ChatHistory({
             <li key={conversation.conversation_id}>
               <button
                 type="button"
-                aria-label={`Open conversation ${conversation.conversation_id}`}
                 aria-pressed={
                   conversation.conversation_id === activeConversationId
                 }

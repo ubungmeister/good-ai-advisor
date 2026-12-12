@@ -850,6 +850,72 @@ describe("app routes", () => {
     expect((followUpInput as HTMLTextAreaElement).disabled).toBe(false);
   });
 
+  it("keeps the follow-up composer mounted when cached detail refresh fails", async () => {
+    const detail = makeConversationDetail(conversationOne, {
+      messages: [
+        {
+          id: "00000000-0000-4000-8000-000000000311",
+          role: "USER",
+          content: "Prior question",
+          created_at: "2026-12-01T10:00:00",
+        },
+        {
+          id: "00000000-0000-4000-8000-000000000312",
+          role: "ASSISTANT",
+          content: "Prior answer",
+          created_at: "2026-12-01T10:01:00",
+        },
+      ],
+    });
+    seedConversation("supabase-user-id", detail);
+    mockGetConversation
+      .mockResolvedValueOnce(detail)
+      .mockRejectedValueOnce(new ApiError("http", 503));
+    mockAuthenticatedApiResponses([
+      makeApiResponse(makeApiUser()),
+      makeApiResponse([makePolicy("policy-1", "POLICY-001")]),
+    ]);
+    mockSendMessage.mockRejectedValueOnce(new ApiError("http", 503));
+
+    renderAt(`/chat/${conversationOne}`);
+    authListeners[0]?.("SIGNED_IN", {
+      user: { id: "supabase-user-id", email: "auth-user@example.com" },
+    });
+
+    expect(await screen.findByText("Prior answer")).toBeTruthy();
+    const composer = screen.getByRole("form", { name: "Chat composer" });
+    const message = screen.getByRole("textbox", { name: "Message" });
+    fireEvent.change(message, { target: { value: "Follow-up question" } });
+    fireEvent.submit(composer);
+
+    expect(
+      await screen.findByText("Unable to load this conversation."),
+    ).toBeTruthy();
+    await waitFor(() => {
+      expect(mockGetConversation).toHaveBeenCalledTimes(2);
+    });
+
+    const detailQuery = queryClient.getQueryCache().find({
+      queryKey: [
+        "chat",
+        "conversation",
+        "supabase-user-id",
+        conversationOne,
+      ],
+    });
+    expect(detailQuery?.state.status).toBe("error");
+    expect(detailQuery?.state.data).toEqual(detail);
+    expect(screen.getByRole("form", { name: "Chat composer" })).toBe(composer);
+    expect(screen.getByRole("textbox", { name: "Message" })).toBe(message);
+    expect((message as HTMLTextAreaElement).value).toBe("Follow-up question");
+    expect((message as HTMLTextAreaElement).disabled).toBe(true);
+    expect(
+      (screen.getByRole("button", { name: "Send" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+    expect(mockSendMessage).toHaveBeenCalledTimes(1);
+  });
+
   it("explains an empty policy list and keeps chat disabled", async () => {
     mockAuthenticatedApiResponses([
       makeApiResponse(makeApiUser()),
@@ -1476,7 +1542,7 @@ describe("app routes", () => {
     });
 
     const historyButton = await screen.findByRole("button", {
-      name: `Open conversation ${conversationOne}`,
+      name: /POLICY-SAVED.*2026-12-01T10:00:00/,
     });
     fireEvent.click(historyButton);
 
@@ -1492,7 +1558,7 @@ describe("app routes", () => {
     });
     expect(
       screen.getByRole("button", {
-        name: `Open conversation ${conversationOne}`,
+        name: /POLICY-SAVED.*2026-12-01T10:00:00/,
       }),
     ).toBeTruthy();
     expect(mockSendMessage).not.toHaveBeenCalled();
@@ -1664,7 +1730,7 @@ describe("app routes", () => {
     expect(
       (
         screen.getByRole("button", {
-          name: `Open conversation ${conversationA}`,
+          name: /POLICY-HISTORY.*2026-12-01T10:00:00/,
         }) as HTMLButtonElement
       ).disabled,
     ).toBe(true);
