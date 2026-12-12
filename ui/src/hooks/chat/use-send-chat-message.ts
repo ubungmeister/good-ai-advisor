@@ -99,7 +99,7 @@ export function useSendChatMessage() {
     mutationFn: ({ request, signal }) => sendMessage(request, signal),
     networkMode: "always",
     retry: false,
-    onSuccess: (_response, variables) => {
+    onSettled: (_response, _error, variables) => {
       if (!isCurrentAccount(variables.userId, variables.generation)) {
         return;
       }

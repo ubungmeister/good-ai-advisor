@@ -69,9 +69,11 @@ UUID route, which loads the persisted detail. Follow-ups send only the route's
 
 `useSendChatMessage` owns mutation status, safe send-error messages, the offline
 guard, draft clearing/restoration, abort handling, and account-generation
-checks. It uses `networkMode: "always"` and `retry: false`; requests are never
-queued or replayed automatically. Account changes clear account-scoped drafts
-and query/mutation caches, and stale responses cannot update the next account.
+checks. It uses `networkMode: "always"` and `retry: false`, and invalidates
+history/detail reads for the current account after settlement, including
+failures that may have partially persisted. Requests are never queued or
+replayed automatically. Account changes clear account-scoped drafts and
+query/mutation caches, and stale responses cannot update the next account.
 
 ## Target boundaries
 

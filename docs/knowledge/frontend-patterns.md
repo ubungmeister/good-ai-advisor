@@ -86,8 +86,10 @@ project's current size.
 - `useSendChatMessage` owns send mutation status, safe error/persistence
   warnings, explicit offline blocking, aborts, and account-generation checks.
   Configure chat mutations with `networkMode: "always"` and `retry: false`;
-  never queue or replay a request on mount. A failed attempted message is not
-  persisted as an unsent draft; it remains in the mounted form until edited.
+  invalidate account-scoped history/detail reads on settlement, including
+  failures; never queue or replay a request on mount. A failed attempted
+  message is not persisted as an unsent draft; it remains in the mounted form
+  until edited.
 - Clear account-scoped draft and server-state caches at auth boundaries, and do
   not allow stale responses or cached messages from another account to render.
   In non-development environments, the backend verifies the bearer token;

@@ -171,9 +171,11 @@ only when the server has a valid `DEV_POLICY_ID`; the server also resolves the
 synthetic user from `DEV_USER_ID`. The UI never submits a user ID, and its normal
 first-turn flow still selects an owned policy.
 
-Chat sends are not automatically retried or queued while offline. An ambiguous
-failure warns that the message may already be saved; draft persistence does not
-duplicate that attempted message.
+`useSendChatMessage` refreshes account-scoped history/detail reads after a send
+settles, including failures, so a partially persisted turn can appear without
+replaying the POST. Chat sends are not automatically retried or queued while
+offline. An ambiguous failure warns that the message may already be saved; draft
+persistence does not duplicate that attempted message.
 
 ## Data model
 

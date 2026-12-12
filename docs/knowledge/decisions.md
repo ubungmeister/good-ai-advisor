@@ -215,9 +215,11 @@ separately; approval does not imply that a feature is fully implemented.
 - **Sending:** `useSendChatMessage` owns mutation status, safe error/persistence
   warnings, draft clear/restore, offline blocking, aborts, and account-generation
   checks. Configure chat mutations with `networkMode: "always"` and
-  `retry: false`. Clear the stored draft when a send attempt begins; keep failed
-  text only in the mounted form until the user edits it. An offline-blocked
-  attempt preserves the unsent draft. Never queue or replay a request on mount.
+  `retry: false`; invalidate history/detail reads for the current account on
+  settlement, including failures. Clear the stored draft when a send attempt
+  begins; keep failed text only in the mounted form until the user edits it. An
+  offline-blocked attempt preserves the unsent draft. Never queue or replay a
+  request on mount.
 - **API contract:** first turns send `{message, policy_id}` with a policy from
   `GET /api/policies`; follow-ups send `{message, conversation_id}` for the URL's
   conversation. The backend enforces ownership and rejects both identifiers.
@@ -233,7 +235,6 @@ separately; approval does not imply that a feature is fully implemented.
 - **Verification:** Task 7 UI tests, lint, build, and local synthetic-session
   route/draft checks passed. The maintained backend suite passed with the
   hosted-PostgreSQL integration test excluded. The public Vercel alias returned
-  404 for a direct saved-chat route before `ui/vercel.json` was added. Verify
-  after redeploy that Vercel's Root Directory is `ui/` and the direct route
-  returns the SPA entry. Stage 5 deployed CORS/test-account acceptance remains
-  pending.
+  404 for a direct saved-chat route even after `ui/vercel.json` was committed.
+  Confirm Vercel's Root Directory is `ui/` and redeploy before claiming the SPA
+  fallback works. Stage 5 deployed CORS/test-account acceptance remains pending.

@@ -477,4 +477,5 @@ request as part of this verification.
 > and logout draft cleanup. The public Vercel alias serves `/` but returned 404
 > for a direct `/chat/<uuid>` request; the preview alias is protected by Vercel
 > authentication. `ui/vercel.json` now contains Vercel's SPA fallback rewrite;
-> verify it after redeploy with the Vercel project Root Directory set to `ui/`.
+> the public direct route still returned 404 after the config commit. Confirm
+> the Vercel Root Directory is `ui/`, redeploy, then recheck the direct route.

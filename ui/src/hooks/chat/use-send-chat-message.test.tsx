@@ -23,6 +23,7 @@ vi.mock("../../api", () => ({ sendMessage }));
 
 import { ApiError } from "../../lib/api-client";
 import { useAuthStore, useChatDraftStore } from "../../store";
+import { chatQueryKeys } from "./chat-query-keys";
 import { useSendChatMessage } from "./use-send-chat-message";
 
 const userId = "supabase-user-a";
@@ -90,6 +91,8 @@ describe("useSendChatMessage", () => {
     sendMessage.mockRejectedValueOnce(new ApiError("http", 503));
 
     const queryClient = createQueryClient();
+    const conversationsKey = chatQueryKeys.conversations(userId);
+    queryClient.setQueryData(conversationsKey, []);
     const { result } = renderHook(() => useSendChatMessage(), {
       wrapper: createWrapper(queryClient),
     });
@@ -104,10 +107,54 @@ describe("useSendChatMessage", () => {
       "The assistant is temporarily unavailable. Your message may already have been saved; sending again could create a second conversation. Check before sending again.",
     );
     expect(useChatDraftStore.getState().getDraft(userId, "new")).toBeUndefined();
+    expect(queryClient.getQueryState(conversationsKey)?.isInvalidated).toBe(true);
     expect(sendMessage).toHaveBeenCalledWith(
       firstTurnRequest,
       expect.any(AbortSignal),
     );
+    expect(sendMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it("invalidates the failed follow-up conversation detail without retrying", async () => {
+    authenticate();
+    const conversationId = "9a7f2542-b0ae-4a80-8517-308ad21532f1";
+    const request = {
+      message: "Was my previous baggage question saved?",
+      conversation_id: conversationId,
+    };
+    useChatDraftStore.getState().setDraft(userId, conversationId, {
+      text: request.message,
+    });
+    sendMessage.mockRejectedValueOnce(new ApiError("http", 503));
+
+    const queryClient = createQueryClient();
+    const conversationsKey = chatQueryKeys.conversations(userId);
+    const conversationKey = chatQueryKeys.conversation(userId, conversationId);
+    queryClient.setQueryData(conversationsKey, []);
+    queryClient.setQueryData(conversationKey, {
+      conversation_id: conversationId,
+      policy_id: "policy-1",
+      policy_number: "POLICY-001",
+      created_at: "2026-12-01T10:00:00Z",
+      last_activity_at: "2026-12-01T10:00:00Z",
+      messages: [],
+    });
+    const { result } = renderHook(() => useSendChatMessage(), {
+      wrapper: createWrapper(queryClient),
+    });
+    let outcome: unknown;
+
+    await act(async () => {
+      outcome = await result.current.send(request);
+    });
+
+    expect(outcome).toEqual({ kind: "failed" });
+    expect(queryClient.getQueryState(conversationsKey)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(conversationKey)?.isInvalidated).toBe(true);
+    expect(
+      useChatDraftStore.getState().getDraft(userId, conversationId),
+    ).toBeUndefined();
+    expect(sendMessage).toHaveBeenCalledTimes(1);
   });
 
   it("preserves the draft and reports offline without creating a mutation", async () => {
