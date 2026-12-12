@@ -130,7 +130,52 @@ The backend validates Supabase ES256 bearer tokens outside development and resol
 
 The assistant also applies separate **AI-safety controls**: critical-situation routing, source-grounding validation, controlled retries, and safe fallback responses. These are **not substitutes for** authentication, authorization, privacy controls, or security testing. Runtime diagnostics avoid printing message content and other sensitive response data; deployment access-log configuration remains a separate concern.
 
-Future security work includes real authentication, threat modeling, prompt-injection tests, privacy and retention policies, and broader operational monitoring. This repository should be used with **synthetic data only**.
+Further security work includes threat modeling, prompt-injection tests, privacy
+and retention policies, and broader operational monitoring. Live deployed
+Supabase/API acceptance remains pending as noted above. This repository should be
+used with **synthetic data only**.
+
+## Chat history, drafts, and request contract
+
+The backend database is authoritative for sent conversations and messages. The
+browser persists only unsent composer drafts in the current tab.
+
+| State | Owner |
+| --- | --- |
+| Supabase session | Supabase JS; shared auth status/user in the Zustand auth store |
+| Active composer fields and validation | React Hook Form in `ChatForm` |
+| Unsent text and new-chat policy choice | Account/slot-scoped Zustand draft slice in `sessionStorage` |
+| Conversation list and transcript detail | FastAPI reads cached by React Query |
+| Active saved conversation | URL UUID route |
+| Send status, errors, offline guard, and abort/account checks | `useSendChatMessage` React Query mutation |
+| Sent messages and conversation-policy binding | Backend database |
+
+`/` resumes a new-chat draft if one exists, otherwise opens the most recently
+active saved conversation, or redirects to `/chat/new`. `/chat/new` does not
+create a conversation until Send. For a signed-in account,
+`/chat/{conversation_id}` loads that exact UUID; missing, foreign, or malformed
+IDs show an unavailable state and never fall back to another conversation. The
+history list and transcript come from `GET /api/conversations` and
+`GET /api/conversations/{conversation_id}`.
+History sorts by latest message activity (creation time for empty threads);
+messages in a detail response are chronological.
+For Vercel, set the UI project's root directory to `ui/` so `ui/vercel.json`
+rewrites direct chat-route loads and refreshes to the SPA entry point.
+
+For `POST /chat`, a first turn sends `{message, policy_id}` using a policy
+returned by `GET /api/policies`; a follow-up sends only
+`{message, conversation_id}` for the current route. The backend enforces
+ownership and rejects both identifiers. Outside `ENVIRONMENT=development`,
+exactly one identifier is required. In development, omitting both is permitted
+only when the server has a valid `DEV_POLICY_ID`; the server also resolves the
+synthetic user from `DEV_USER_ID`. The UI never submits a user ID, and its normal
+first-turn flow still selects an owned policy.
+
+`useSendChatMessage` refreshes account-scoped history/detail reads after a send
+settles, including failures, so a partially persisted turn can appear without
+replaying the POST. Chat sends are not automatically retried or queued while
+offline. An ambiguous failure warns that the message may already be saved; draft
+persistence does not duplicate that attempted message.
 
 ## Data model
 
@@ -166,7 +211,7 @@ good-ai-advisor/
 
 ## Run locally
 
-**Prerequisites:** Python 3.11+, Node.js 20+, Docker Desktop and a configured Groq or Gemini API key.
+**Prerequisites:** Python 3.11+, Node.js 20+, Docker Desktop, a configured Groq or Gemini API key, and an existing Supabase Auth test account for using the signed-in UI.
 
 1. Start PostgreSQL from the repository root:
 
@@ -215,15 +260,19 @@ good-ai-advisor/
    npm run dev
    ```
 
-   Open `http://localhost:5173` and start a new conversation. A synthetic development policy is used; the UI does **not** select a user identity.
+   Configure `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in `ui/.env`, then open `http://localhost:5173` and sign in with the existing test account. The development backend resolves `DEV_USER_ID`; the UI does **not** choose a user identity. The optional no-target `DEV_POLICY_ID` fallback applies to development API requests that omit both chat identifiers, not the normal UI first-turn flow.
 
 **Run tests** from `server`:
 
 ```powershell
-python -m pytest tests app/services/test
+python -m pytest tests app
 ```
 
-The seeded database integration test requires a properly initialized local database. For a reproducibility check, test migrations, seed data and ingestion on a fresh demo database, not only on an already populated one.
+Use the maintained `tests/` and `app/` suite roots; bare `pytest` also collects
+CLI utilities under `scripts/test_*.py`, which are not part of this suite. The
+seeded database integration test requires a properly initialized local
+database. For a reproducibility check, test migrations, seed data and ingestion
+on a fresh demo database, not only on an already populated one.
 
 ## Current limitations and planned improvements
 

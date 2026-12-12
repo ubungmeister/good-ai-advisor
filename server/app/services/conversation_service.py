@@ -1,5 +1,7 @@
 import uuid
 from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import datetime
 
 from app.repositories.conversation_repository import ConversationRepository
 from app.repositories.message_repository import MessageRepository
@@ -10,6 +12,14 @@ from app.models.message import ConversationRole, Message
 from app.services.access_errors import ResourceNotFoundError
 from app.services.policy_service import PolicyService
 
+
+@dataclass(frozen=True)
+class ConversationSummary:
+    conversation_id: uuid.UUID
+    policy_id: uuid.UUID | None
+    policy_number: str | None
+    created_at: datetime
+    last_activity_at: datetime
 
 
 class ConversationService:
@@ -119,17 +129,39 @@ class ConversationService:
             conversation_id=conversation_id,
         )
 
+    def get_conversation_for_user(
+        self,
+        *,
+        db: Session,
+        conversation_id: uuid.UUID,
+        user_id: uuid.UUID,
+    ) -> Conversation | None:
+        return self.conversation_repository.get_by_id_for_user(
+            db=db,
+            conversation_id=conversation_id,
+            user_id=user_id,
+        )
+
     def get_user_conversations(
         self,
         *,
         db: Session,
         user_id: uuid.UUID,
-    ) -> Sequence[Conversation]:
-
-        return self.conversation_repository.get_by_user(
+    ) -> Sequence[ConversationSummary]:
+        rows = self.conversation_repository.get_by_user(
             db=db,
             user_id=user_id,
         )
+        return [
+            ConversationSummary(
+                conversation_id=conversation.id,
+                policy_id=conversation.policy_id,
+                policy_number=policy_number,
+                created_at=conversation.created_at,
+                last_activity_at=last_activity_at,
+            )
+            for conversation, last_activity_at, policy_number in rows
+        ]
 
     def get_recent_messages(
         self,

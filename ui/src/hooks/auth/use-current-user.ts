@@ -16,5 +16,6 @@ export function useCurrentUser() {
     queryFn: ({ signal }) => getCurrentUser(signal),
     enabled: authStatus === "authenticated" && Boolean(authUserId),
     retry: false,
+    staleTime: 30_000,
   });
 }

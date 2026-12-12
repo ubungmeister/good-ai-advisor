@@ -207,3 +207,61 @@ def test_chat_history_identity_and_safety_results_are_not_logged(caplog, capsys)
     for private_value in ["PRIVATE_HISTORY", "PRIVATE_SAFETY", "PRIVATE_ANSWER", "PRIVATE_MESSAGE",
                           str(conversation_id), str(user_id), str(policy_id)]:
         assert private_value not in output
+
+
+def production_headers(api, monkeypatch):
+    monkeypatch.setattr(settings, "environment", "production")
+    monkeypatch.setattr(
+        identity,
+        "verify_supabase_access_token",
+        lambda _token: api.user.id,
+    )
+    return {"Authorization": "Bearer test-access-token"}
+
+
+def test_chat_rejects_both_policy_and_conversation_targets(api, monkeypatch):
+    headers = production_headers(api, monkeypatch)
+    message = "PRIVATE_CHAT_BODY"
+    policy_id = uuid.uuid4()
+    conversation_id = uuid.uuid4()
+    response = api.client.post(
+        "/chat",
+        headers=headers,
+        json={
+            "message": message,
+            "policy_id": str(policy_id),
+            "conversation_id": str(conversation_id),
+        },
+    )
+
+    assert response.status_code == 422
+    assert message not in response.text
+    assert str(policy_id) not in response.text
+    assert str(conversation_id) not in response.text
+    api.service.generate_answer.assert_not_awaited()
+
+
+def test_chat_requires_a_target_outside_development(api, monkeypatch):
+    headers = production_headers(api, monkeypatch)
+    response = api.client.post(
+        "/chat",
+        headers=headers,
+        json={"message": "hello"},
+    )
+
+    assert response.status_code == 422
+    api.service.generate_answer.assert_not_awaited()
+
+
+@pytest.mark.parametrize("configured_policy_id", ["", "invalid"])
+def test_chat_fails_closed_without_a_valid_development_policy(
+    api,
+    monkeypatch,
+    configured_policy_id,
+):
+    monkeypatch.setattr(settings, "dev_policy_id", configured_policy_id)
+
+    response = api.client.post("/chat", json={"message": "hello"})
+
+    assert response.status_code == 503
+    api.service.generate_answer.assert_not_awaited()

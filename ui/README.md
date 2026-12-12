@@ -21,8 +21,10 @@ Supabase configuration, but sign-in is unavailable until both settings are
 provided. These Vite variables are public browser configuration; never put a
 Supabase service-role key in the UI environment.
 
-For a Vercel deployment, set the same variables in the project's environment
-settings and redeploy so they are included in the frontend build.
+For a Vercel deployment, set the project root directory to `ui/`; `vercel.json`
+contains the SPA fallback rewrite for direct React Router URLs. Set the same
+variables in the project's environment settings and redeploy so they are
+included in the frontend build.
 
 Useful commands:
 

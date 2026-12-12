@@ -1,5 +1,6 @@
 import {
   afterEach,
+  beforeEach,
   describe,
   expect,
   it,
@@ -27,6 +28,10 @@ function stubFetch(response: unknown) {
 }
 
 describe("shared API client", () => {
+  beforeEach(() => {
+    vi.stubEnv("VITE_API_URL", "https://api.example");
+  });
+
   afterEach(() => {
     vi.doUnmock("./supabase");
     vi.unstubAllGlobals();

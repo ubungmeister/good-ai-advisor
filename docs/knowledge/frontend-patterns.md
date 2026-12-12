@@ -16,18 +16,23 @@ project's current size.
   direct; don't add barrels just to every physical folder or re-export tests.
 - Keep pure transformations outside React components when they have no state
   or lifecycle dependency.
-- Give each state value one owner. Use component state for local form inputs;
-  use the Zustand auth store for shared session status and current user.
+- Give each state value one owner: Supabase owns session persistence, the auth
+  store owns shared session status/user, React Hook Form owns composer fields,
+  React Query owns backend server data, the URL owns the active saved UUID, and
+  the Zustand draft slice owns only unsent drafts.
 - Use React Query mutations for asynchronous Supabase login/logout operations.
-  Use queries for backend server state when those flows are added; do not
-  mirror query results into Zustand.
-- Use React Hook Form for field registration, validation, and form submission.
-  Clear password fields after sign-in submission. Keep login credentials out of
-  React Query mutation variables and do not return sessions from the mutation;
-  auth state comes from the Supabase listener.
-- Use React Router for the current `/`, `/login`, and not-found routes. Do not
-  add an auth guard until a separate reviewed step; client-side routing is not
-  backend authorization.
+  Use React Query queries for backend server state; do not mirror query results
+  into Zustand.
+- Use React Hook Form for login and chat field registration, validation, and
+  submission. Clear password fields after sign-in submission. Keep login
+  credentials out of React Query mutation variables and do not return sessions
+  from the mutation; auth state comes from the Supabase listener.
+- Persist only unsent chat text and the new-chat policy choice in the
+  account/slot-scoped Zustand draft slice backed by `sessionStorage`. Never
+  persist sent transcripts, assistant answers, auth objects, or tokens.
+- Use React Router for `/` (draft/history redirect), `/chat/new`,
+  `/chat/:conversationId`, `/login`, and not-found routes. There is no client
+  auth guard; routing is not backend authorization.
 - Use the MUI theme and `CssBaseline` at the app boundary. Existing feature
   screens can remain native React/HTML/CSS; do not migrate them wholesale to
   MUI without a separate need.
@@ -57,24 +62,38 @@ project's current size.
 - Build API URLs from `VITE_API_URL`; do not hard-code a deployment host in a
   view.
 - The browser must not supply a client-chosen `user_id` or invent an arbitrary
-  `policy_id`. The backend resolves the user from the verified JWT and enforces
-  policy ownership; chat may send only a policy ID returned by `/api/policies`
-  for the authenticated account.
-- Stage 2 uses the client for `GET /api/users/me`; Stage 3 loads
-  `GET /api/policies` only after that account's user query succeeds. Keep policy
-  server data in React Query and selected-policy UI state local to `ChatPage`.
+  `policy_id`. Outside development, the backend resolves the user from the
+  verified JWT; in explicit development mode it uses server-configured
+  `DEV_USER_ID`. Policy and conversation ownership remain backend-enforced;
+  chat may send only a policy ID returned by `/api/policies`.
+- Load `GET /api/users/me` after Supabase authentication, then load
+  `GET /api/policies` only after that account's user query succeeds. Keep all
+  policy and conversation list/detail data in account-scoped React Query caches.
+- `/` resumes the current account's `new` draft if present, otherwise opens the
+  most recently active saved conversation, or redirects to `/chat/new`.
+  `/chat/new` creates no conversation until Send. `/chat/:conversationId` loads
+  that exact UUID; malformed, missing, and foreign conversations share one
+  unavailable state and never fall back to another chat.
+- The `/chat` POST has mutually exclusive targets. Outside
+  `ENVIRONMENT=development`, send exactly one of `policy_id` or
+  `conversation_id`. Development may omit both only when the server has a
+  valid `DEV_POLICY_ID`; supplying both is rejected in every environment.
 - `ui/src/api/chat.ts` uses the shared client with a discriminated request:
   send only `policy_id` on a first turn, or only `conversation_id` on a
-  follow-up. Persist the first-turn policy ID so policy-list refreshes do not
-  clear the active conversation's selection. Keep the policy fixed for an
-  existing conversation; “New conversation” begins a new policy choice.
-- Keep page-local chat state scoped to the current Supabase user. Clear the
-  transcript and conversation ID on account changes, and do not display a late
-  response from the prior account.
-- Do not automatically retry chat requests. For an ambiguous failed turn, warn
-  that the message may have been saved; another first turn may create a second
-  conversation, while another follow-up may duplicate a message in the current
-  conversation. Login state alone does not authenticate `/chat`.
+  follow-up. The new-chat policy choice is restored only if it remains in the
+  latest owned-policy response. A saved conversation remains bound to its
+  original policy; starting a new chat begins a new policy choice.
+- `useSendChatMessage` owns send mutation status, safe error/persistence
+  warnings, explicit offline blocking, aborts, and account-generation checks.
+  Configure chat mutations with `networkMode: "always"` and `retry: false`;
+  invalidate account-scoped history/detail reads on settlement, including
+  failures; never queue or replay a request on mount. A failed attempted
+  message is not persisted as an unsent draft; it remains in the mounted form
+  until edited.
+- Clear account-scoped draft and server-state caches at auth boundaries, and do
+  not allow stale responses or cached messages from another account to render.
+  In non-development environments, the backend verifies the bearer token;
+  client-side login state alone is not authorization.
 - Never log or put access/refresh tokens in query data, app stores, error
   messages, or application-owned storage.
 
@@ -82,6 +101,9 @@ project's current size.
 
 - Add a focused test before changing behavior. Keep automated auth tests
   isolated from real Supabase accounts and credentials.
+- Use a synthetic/test session or mocked API responses for browser checks of
+  drafts and saved-chat routes; do not send a production chat request during
+  verification.
 - Use the browser for the real Supabase sign-in only with credentials entered
   directly by the user. Inspect request URL, method and status; do not capture
   request bodies or tokens.
