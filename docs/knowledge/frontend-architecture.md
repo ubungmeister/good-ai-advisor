@@ -118,7 +118,9 @@ the bearer JWT and resolves its subject to an active application user. In
 
 Stage 5 deployed CORS/test-account acceptance remains pending. Local tests and
 browser checks do not prove the deployed auth/API path. Browser-history routes
-also require the production host to provide SPA fallback behavior.
+require a production SPA fallback. `ui/vercel.json` provides the Vercel rewrite
+when the project's Root Directory is `ui/`; the deployed deep route must be
+checked again after redeploy.
 
 ## Reference project
 

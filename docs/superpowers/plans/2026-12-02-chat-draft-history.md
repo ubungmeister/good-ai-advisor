@@ -422,14 +422,14 @@ pass.
 - Modify: `docs/knowledge/decisions.md`
 - Modify: `server/docs/DATA_MODEL_ERD.md` only if the final migration changes the schema beyond indexes
 
-- [ ] **Step 1: Document state ownership, routes, and API contract**
+- [x] **Step 1: Document state ownership, routes, and API contract**
 
 Document which state belongs to RHF, the Zustand draft slice, React Query, the
 URL, and the database. Record the development-only no-ID fallback separately
 from the production exactly-one contract. Keep Stage 5 acceptance history and
 this feature's verification scope distinct.
 
-- [ ] **Step 2: Run the full frontend and backend checks**
+- [x] **Step 2: Run the frontend checks and safe maintained backend suite**
 
 From `ui/`:
 
@@ -459,6 +459,11 @@ git diff --check
 Expected: tests, lint, build, and whitespace checks pass. Record any existing
 warnings separately.
 
+> The seeded PostgreSQL integration test
+> `app/services/test/test_rag_two_versions_integration.py` was excluded because
+> `DATABASE_URL` points to the hosted Supabase pooler; it requires a disposable
+> local PostgreSQL database and was not run against the remote project.
+
 - [ ] **Step 3: Verify browser navigation without a live chat request**
 
 Using a synthetic/test session or mocked API responses, verify same-tab draft
@@ -466,3 +471,10 @@ restoration, history selection, exact saved-route refresh, unavailable foreign
 UUID behavior, and auth-boundary cleanup. Verify the production host's SPA
 fallback for a direct `/chat/<uuid>` load; do not send a new production chat
 request as part of this verification.
+
+> Local synthetic-session browser checks passed for draft restore/refresh,
+> history selection, exact-route refresh, unavailable foreign/malformed IDs,
+> and logout draft cleanup. The public Vercel alias serves `/` but returned 404
+> for a direct `/chat/<uuid>` request; the preview alias is protected by Vercel
+> authentication. `ui/vercel.json` now contains Vercel's SPA fallback rewrite;
+> verify it after redeploy with the Vercel project Root Directory set to `ui/`.

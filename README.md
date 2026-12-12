@@ -159,6 +159,8 @@ history list and transcript come from `GET /api/conversations` and
 `GET /api/conversations/{conversation_id}`.
 History sorts by latest message activity (creation time for empty threads);
 messages in a detail response are chronological.
+For Vercel, set the UI project's root directory to `ui/` so `ui/vercel.json`
+rewrites direct chat-route loads and refreshes to the SPA entry point.
 
 For `POST /chat`, a first turn sends `{message, policy_id}` using a policy
 returned by `GET /api/policies`; a follow-up sends only

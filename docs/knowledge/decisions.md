@@ -230,5 +230,10 @@ separately; approval does not imply that a feature is fully implemented.
 - **Source:** approved design in
   `docs/superpowers/specs/2026-12-02-chat-draft-history-design.md` and the
   Stage 6 Task 6 implementation plan.
-- **Verification:** Task 7 frontend/backend/browser checks are recorded
-  separately; Stage 5 deployed CORS/test-account acceptance remains pending.
+- **Verification:** Task 7 UI tests, lint, build, and local synthetic-session
+  route/draft checks passed. The maintained backend suite passed with the
+  hosted-PostgreSQL integration test excluded. The public Vercel alias returned
+  404 for a direct saved-chat route before `ui/vercel.json` was added. Verify
+  after redeploy that Vercel's Root Directory is `ui/` and the direct route
+  returns the SPA entry. Stage 5 deployed CORS/test-account acceptance remains
+  pending.
